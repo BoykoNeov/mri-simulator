@@ -219,3 +219,14 @@ fn v05_features_run() {
     let fus = simulate(&Input { fus: 1.0, ..base });
     assert!(fus.stats4[20] > 240.0);
 }
+
+#[test]
+fn epg_matches_isochromat_ensemble_and_toggle_works() {
+    assert!(mri::advanced2::epg_vs_ensemble_rms() < 0.01);
+    let base = Input { noise_pct: 0.0, matrix: 64, ..Default::default() };
+    for model in [0.0, 1.0] {
+        let r = simulate(&Input { mrf: 1.0, mrf_model: model, ..base });
+        assert!(r.stats3[4] > 0.98, "model {model} corr {}", r.stats3[4]);
+        assert!((r.stats3[0] / r.stats3[2] - 1.0).abs() < 0.12);
+    }
+}

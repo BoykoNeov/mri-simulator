@@ -98,6 +98,8 @@ pub struct Input {
     pub cest: f64,
     pub c13: f64,
     pub fus: f64,
+    /// MRF model: 0 = simple coherent-pathway approx, 1 = full EPG
+    pub mrf_model: f64,
 }
 
 impl Default for Input {
@@ -115,7 +117,7 @@ impl Default for Input {
             map_mode: 0, tracts: 0.0, slice_mode: 0, slices: 1.0,
             gap_pct: 20.0, mrf: 0.0, mrs: 0.0, crossing: 0.0, perf: 0,
             fmri: 0.0, qsm: 0.0, cardiac_phase: -1.0, cest: 0.0, c13: 0.0,
-            fus: 0.0,
+            fus: 0.0, mrf_model: 1.0,
         }
     }
 }
@@ -172,6 +174,7 @@ impl Input {
         self.cest = self.cest.clamp(0.0, 1.0);
         self.c13 = self.c13.clamp(0.0, 1.0);
         self.fus = self.fus.clamp(0.0, 1.0);
+        self.mrf_model = self.mrf_model.clamp(0.0, 1.0);
         self
     }
 }
@@ -1309,6 +1312,10 @@ pub fn validate() -> Vec<(&'static str, f64, f64, f64)> {
         a.push(("MRF T1 recovery WM (%)", 100.0 * (mrf.stats3[0] / mrf.stats3[2] - 1.0).abs(), 0.0, 12.0));
         a.push(("MRF T2 recovery WM (%)", 100.0 * (mrf.stats3[1] / mrf.stats3[3] - 1.0).abs(), 0.0, 15.0));
         a.push(("MRF match correlation", mrf.stats3[4], 0.99, 0.02));
+        a.push(("EPG vs isochromat ensemble RMS", advanced2::epg_vs_ensemble_rms(), 0.0, 0.01));
+        a.push(("MRF simple-vs-EPG fingerprint RMS", advanced2::mrf_simple_vs_epg_rms(), 0.03, 0.03));
+        let mrf_simple = simulate(&Input { mrf: 1.0, mrf_model: 0.0, ..base });
+        a.push(("MRF simple-model T1 recovery (%)", 100.0 * (mrf_simple.stats3[0] / mrf_simple.stats3[2] - 1.0).abs(), 0.0, 12.0));
         let mrs_short = simulate(&Input { mrs: 1.0, te_ms: 35.0, probe: 6, ..base });
         let mrs_long = simulate(&Input { mrs: 1.0, te_ms: 144.0, probe: 6, ..base });
         a.push(("MRS tumor Cho/NAA", mrs_short.stats3[10], 5.4, 0.5));

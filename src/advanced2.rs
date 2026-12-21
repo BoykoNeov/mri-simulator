@@ -21,24 +21,161 @@ fn mrf_schedule() -> (Vec<f64>, Vec<f64>) {
     (flips, trs)
 }
 
-/// Spoiled-gradient-echo fingerprint for one (T1, T2): exact Mz recurrence
-/// with transverse spoiling each TR (coherent pathways neglected).
-fn mrf_signal(t1: f64, t2: f64, flips: &[f64], trs: &[f64]) -> Vec<f64> {
-    let mut mz = -0.92f64; // inversion preparation
+/// Extended phase graph (EPG) fingerprint for one (T1, T2): full
+/// configuration-state simulation of the FISP-style MRF train.
+/// States F_k, F~_k = conj(F_-k), Z_k for k = 0..K; each TR applies
+/// the RF rotation matrix, T1/T2 relaxation, and the unbalanced
+/// gradient shift (F_k -> F_{k+1}, F~_k -> F~_{k-1} in tilde index,
+/// i.e. F~'_k = F~_{k+1}). Signal is the complex F_0 state at TE.
+/// This replaces the v0.4 coherent-pathway approximation: every
+/// stimulated-echo / coherence pathway is tracked exactly (up to
+/// state truncation, pruned when the tail is negligible).
+fn mrf_signal_epg(t1: f64, t2: f64, flips: &[f64], trs: &[f64]) -> Vec<C> {
+    // state arrays, index k; grow as coherence orders are created
+    let mut f: Vec<C> = vec![C::new(0.0, 0.0)];
+    let mut ft: Vec<C> = vec![C::new(0.0, 0.0)];
+    let mut z: Vec<C> = vec![C::new(-0.92, 0.0)]; // inversion preparation
+    let mut out = Vec::with_capacity(flips.len());
+    for (i, &flip) in flips.iter().enumerate() {
+        let a = flip.to_radians();
+        let (c2, s2) = ((a / 2.0).cos().powi(2), (a / 2.0).sin().powi(2));
+        let (sa, ca) = (a.sin(), a.cos());
+        // RF rotation about x (Hargreaves EPG matrix)
+        for k in 0..f.len() {
+            let (fk, ftk, zk) = (f[k], ft[k], z[k]);
+            f[k] = fk * c2 + ftk * s2 + C::new(0.0, -sa) * zk;
+            ft[k] = fk * s2 + ftk * c2 + C::new(0.0, sa) * zk;
+            z[k] = C::new(0.0, -0.5 * sa) * fk + C::new(0.0, 0.5 * sa) * ftk + zk * ca;
+        }
+        // signal at TE = TR/2: F_0 with T2 decay to echo
+        let te = trs[i] * 0.5;
+        out.push(f[0] * (-te / t2).exp());
+        // relaxation over the full TR
+        let e1 = (-trs[i] / t1).exp();
+        let e2 = (-trs[i] / t2).exp();
+        for k in 0..f.len() {
+            f[k] = f[k] * e2;
+            ft[k] = ft[k] * e2;
+            z[k] = z[k] * e1;
+        }
+        z[0] = z[0] + C::new(1.0 - e1, 0.0);
+        // gradient shift: F up one order, F~ down one order, Z unchanged;
+        // new F_0 is the old F_-1 = conj(F~_1); one new coherence
+        // order appears at the tail
+        let f_minus1 = if ft.len() > 1 { ft[1].conj() } else { C::new(0.0, 0.0) };
+        f.insert(0, f_minus1);
+        ft.remove(0);
+        ft.push(C::new(0.0, 0.0));
+        ft.push(C::new(0.0, 0.0));
+        z.push(C::new(0.0, 0.0));
+        // prune negligible tail states (keep at least 8)
+        while f.len() > 8 {
+            let k = f.len() - 1;
+            let tail = f[k].re.hypot(f[k].im) + ft[k].re.hypot(ft[k].im)
+                + z[k].re.hypot(z[k].im);
+            if tail < 1e-7 {
+                f.pop(); ft.pop(); z.pop();
+            } else {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Signed display component of the complex fingerprint: with flips
+/// about x, the signal lives mainly in -Im(F_0) (negative after
+/// inversion, recovering through zero).
+fn mrf_display(sig: &[C]) -> Vec<f64> {
+    sig.iter().map(|c| -c.im).collect()
+}
+
+
+/// Simple v0.4 fingerprint model (toggleable): exact Mz recurrence
+/// with a phenomenological coherent-pathway term
+/// sin^2(a/2) exp(-TR/T2) standing in for stimulated echoes.
+/// Kept so simple vs EPG models can be compared back and forth.
+fn mrf_signal_simple(t1: f64, t2: f64, flips: &[f64], trs: &[f64]) -> Vec<C> {
+    let mut mz = -0.92f64;
     let mut out = Vec::with_capacity(flips.len());
     for (i, &flip) in flips.iter().enumerate() {
         let a = flip.to_radians();
         let te = trs[i] * 0.5;
-        // FISP-like coherent pathway: part of the transverse magnetisation
-        // is refocused into later TRs, giving the fingerprint its strong
-        // T2 sensitivity (stimulated-echo term ~ sin^2(a/2) exp(-TR/T2))
         let coherent = 0.9 * (a / 2.0).sin().powi(2) * (-trs[i] / t2).exp();
-        out.push(mz * a.sin() * ((-te / t2).exp() + coherent));
+        let sig = mz * a.sin() * ((-te / t2).exp() + coherent);
+        out.push(C::new(0.0, -sig));
         mz *= a.cos();
         let e1 = (-trs[i] / t1).exp();
         mz = 1.0 - (1.0 - mz) * e1;
     }
     out
+}
+
+fn mrf_signal(model: f64, t1: f64, t2: f64, flips: &[f64], trs: &[f64]) -> Vec<C> {
+    if model > 0.5 {
+        mrf_signal_epg(t1, t2, flips, trs)
+    } else {
+        mrf_signal_simple(t1, t2, flips, trs)
+    }
+}
+
+/// Validation: EPG fingerprint vs brute-force isochromat ensemble
+/// (N spins, uniform 2pi dephasing per TR from the unbalanced
+/// gradient, exact Bloch rotations/relaxation). Returns RMS
+/// difference of the complex signal for WM-like T1/T2.
+pub fn epg_vs_ensemble_rms() -> f64 {
+    let (flips, trs) = mrf_schedule();
+    let (t1, t2) = (850.0, 80.0);
+    let epg = mrf_signal_epg(t1, t2, &flips, &trs);
+    let nspin = 720usize;
+    // spin magnetisations (mx, my, mz), inversion prepared
+    let mut spins = vec![(0.0f64, 0.0f64, -0.92f64); nspin];
+    let mut sq = 0.0;
+    for (i, &flip) in flips.iter().enumerate() {
+        let a = flip.to_radians();
+        let (sa, ca) = (a.sin(), a.cos());
+        let te = trs[i] * 0.5;
+        let e2te = (-te / t2).exp();
+        let (mut sx, mut sy) = (0.0, 0.0);
+        for sp in spins.iter_mut() {
+            // RF about x
+            let (mx, my, mz) = *sp;
+            let my2 = my * ca - mz * sa;
+            let mz2 = my * sa + mz * ca;
+            *sp = (mx, my2, mz2);
+            sx += mx * e2te;
+            sy += my2 * e2te;
+        }
+        let ens = C::new(sx / nspin as f64, sy / nspin as f64);
+        let d = epg[i] + ens * -1.0;
+        sq += d.re * d.re + d.im * d.im;
+        // relaxation + gradient dephasing over TR
+        let e1 = (-trs[i] / t1).exp();
+        let e2 = (-trs[i] / t2).exp();
+        for (j, sp) in spins.iter_mut().enumerate() {
+            let th = 2.0 * std::f64::consts::PI * j as f64 / nspin as f64;
+            let (mx, my, mz) = *sp;
+            let (c, sn) = (th.cos(), th.sin());
+            // dephasing rotation about z by +theta
+            *sp = ((mx * c - my * sn) * e2,
+                   (mx * sn + my * c) * e2,
+                   1.0 - (1.0 - mz) * e1);
+        }
+    }
+    (sq / flips.len() as f64).sqrt()
+}
+
+/// RMS difference between simple and EPG fingerprints (WM): how much
+/// the toggle actually changes the signal.
+pub fn mrf_simple_vs_epg_rms() -> f64 {
+    let (flips, trs) = mrf_schedule();
+    let a = mrf_signal_simple(850.0, 80.0, &flips, &trs);
+    let b = mrf_signal_epg(850.0, 80.0, &flips, &trs);
+    let sq: f64 = a.iter().zip(&b).map(|(x, y)| {
+        let d = *x + *y * -1.0;
+        d.re * d.re + d.im * d.im
+    }).sum();
+    (sq / flips.len() as f64).sqrt()
 }
 
 pub struct MrfResult {
@@ -51,17 +188,19 @@ pub struct MrfResult {
 }
 
 /// Simulate the probe tissue fingerprint at the current noise level and
-/// match against a Bloch dictionary over (T1, T2) by normalised
-/// dot product (amplitude solved exactly).
+/// match against an EPG dictionary over (T1, T2) by complex
+/// normalised dot product (complex amplitude solved exactly).
 pub fn mrf_match(inp: &Input, p: &Props, sigma: f64) -> MrfResult {
     let (flips, trs) = mrf_schedule();
-    let clean = mrf_signal(p.t1, p.t2, &flips, &trs);
+    let clean = mrf_signal(inp.mrf_model, p.t1, p.t2, &flips, &trs);
     let mut rng = Rng(0xF17E_57A1_0000_0001);
-    let measured: Vec<f64> = clean
+    let measured_c: Vec<C> = clean
         .iter()
-        .map(|s| s * p.pd + rng.gaussian() * sigma * 0.5)
+        .map(|s| *s * p.pd + C::new(rng.gaussian() * sigma * 0.5,
+                                    rng.gaussian() * sigma * 0.5))
         .collect();
-    let meas_norm = measured.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-12);
+    let meas_norm = measured_c.iter().map(|v| v.re * v.re + v.im * v.im)
+        .sum::<f64>().sqrt().max(1e-12);
     // dictionary grid
     let mut t1_grid = Vec::new();
     let mut v = 100.0f64;
@@ -75,7 +214,7 @@ pub fn mrf_match(inp: &Input, p: &Props, sigma: f64) -> MrfResult {
         t2_grid.push(v);
         v *= 1.07;
     }
-    let (mut best_corr, mut best) = (-1.0f64, (0.0, 0.0, Vec::new(), 0.0));
+    let (mut best_corr, mut best) = (-1.0f64, (0.0, 0.0, Vec::new(), C::new(0.0, 0.0)));
     let mut dict_size = 0usize;
     for &t1 in &t1_grid {
         for &t2 in &t2_grid {
@@ -83,19 +222,23 @@ pub fn mrf_match(inp: &Input, p: &Props, sigma: f64) -> MrfResult {
                 continue;
             }
             dict_size += 1;
-            let entry = mrf_signal(t1, t2, &flips, &trs);
-            let en = entry.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-12);
-            let dot: f64 = entry.iter().zip(&measured).map(|(a, b)| a * b).sum();
-            let corr = dot / (en * meas_norm);
+            let entry = mrf_signal(inp.mrf_model, t1, t2, &flips, &trs);
+            let en = entry.iter().map(|x| x.re * x.re + x.im * x.im)
+                .sum::<f64>().sqrt().max(1e-12);
+            // complex inner product <entry, measured>
+            let dot: C = entry.iter().zip(&measured_c)
+                .fold(C::new(0.0, 0.0), |acc, (a, b)| acc + a.conj() * *b);
+            let corr = dot.re.hypot(dot.im) / (en * meas_norm);
             if corr > best_corr {
                 best_corr = corr;
-                let amp = dot / (en * en);
+                let amp = dot * (1.0 / (en * en));
                 best = (t1, t2, entry, amp);
             }
         }
     }
-    let matched: Vec<f64> = best.2.iter().map(|s| s * best.3).collect();
-    let _ = inp;
+    let matched_c: Vec<C> = best.2.iter().map(|s| *s * best.3).collect();
+    let measured = mrf_display(&measured_c);
+    let matched = mrf_display(&matched_c);
     MrfResult {
         measured,
         matched,

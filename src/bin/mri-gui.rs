@@ -81,6 +81,7 @@ fn handle(mut stream: std::net::TcpStream) {
             cest: g("cest", 0.0),
             c13: g("c13", 0.0),
             fus: g("fus", 0.0),
+            mrf_model: g("mrfmodel", 1.0),
         };
         let flat = flatten(&simulate(&input));
         let mut json = String::with_capacity(flat.len() * 8);

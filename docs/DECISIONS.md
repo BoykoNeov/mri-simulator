@@ -159,3 +159,19 @@
 - D36. MRgFUS: Gaussian focal heating to 61C, PRF thermometry phase
   (-0.01 ppm/C), CEM43 thermal dose integral (>>240 min ablation
   threshold at peak temperature).
+
+## v0.6.0 — full EPG MRF + toggleable model fidelity
+
+- D37. MR fingerprinting signal model is now full extended phase
+  graphs (configuration states F_k/F~_k/Z_k, RF rotation matrix,
+  relaxation, unbalanced-gradient shift incl. F_0 <- conj(F~_1)).
+  Validated against a brute-force isochromat ensemble (720 spins,
+  uniform 2pi dephasing/TR): RMS difference ~0. The v0.4 simple
+  model (Mz recurrence + phenomenological coherent term) is kept
+  as a toggleable alternative (mrf_model 0=simple, 1=EPG default;
+  UI select in the MRF panel) so simple vs realistic models can be
+  switched back and forth — pattern for future fidelity toggles.
+  Simple-vs-EPG fingerprint RMS (WM) 0.045: the approximation was
+  materially wrong in signal shape even though dictionary recovery
+  looked similar. Dictionary matching is now complex (complex
+  amplitude solved exactly); display shows -Im(F_0).

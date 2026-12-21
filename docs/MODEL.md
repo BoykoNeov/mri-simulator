@@ -198,4 +198,9 @@ Anchor count is now 68 (`mri validate`).
   **hyperpolarized 13C** kinetics, **MRgFUS** PRF thermometry +
   CEM43 dose. See D31-D36.
 
-Anchor count is now 79 (`mri validate`).
+## v0.6 addition
+
+- **MRF full EPG** with toggleable simple model (D37); EPG validated
+  against isochromat ensemble, RMS ~0.
+
+Anchor count is now 82 (`mri validate`).

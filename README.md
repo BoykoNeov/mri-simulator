@@ -1,9 +1,9 @@
-# MRI Simulator v0.5.0
+# MRI Simulator v0.6.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows
 desktop and in the browser (WASM) with identical physics, so the two
-can never drift apart. Validated against 79/79 physics anchors
+can never drift apart. Validated against 82/82 physics anchors
 (`mri validate`); simplifications are documented in `docs/MODEL.md`.
 
 **Live demo:** https://boykoneov.github.io/mri-simulator/
@@ -54,7 +54,7 @@ Educational simulator — not for diagnosis.
 - GRAPPA kernel calibration, tractography streamlines, compressed
   sensing (variable-density + FISTA wavelet), multi-slice crosstalk
   and 3D slab excitation.
-- MR fingerprinting dictionary matching, MRS spectroscopy with
+- MR fingerprinting dictionary matching (full EPG, toggleable simple model), MRS spectroscopy with
   J-modulated lactate, crossing-fibre tractography, plug-and-play
   denoiser-prior recon, ASL/DCE perfusion, fMRI BOLD t-maps.
 - QSM susceptibility mapping, cardiac cine/tagging/EF, CEST/MT
