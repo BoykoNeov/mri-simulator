@@ -1,0 +1,201 @@
+# MRI simulator — model document
+
+Educational simulator, not for diagnosis. One zero-crate Rust core
+(`src/lib.rs`, `src/bloch.rs`, `src/phantom.rs`, `src/fft.rs`) powers the
+CLI, the Windows GUI executable and the browser build (WASM), so all
+surfaces run identical physics.
+
+## The chain being simulated
+
+```
+B0 + RF pulses + gradients
+  -> Bloch equations per tissue (T1, T2, T2*, PD, ADC, flow)
+  -> per-voxel complex signal for the chosen sequence
+  -> fat displaced along readout by chemical shift
+  -> FFT to k-space
+  -> acquisition effects: undersampling, partial Fourier, centric line
+     order, radius mask, motion phase errors, k-space noise
+  -> inverse FFT reconstruction (magnitude + phase)
+```
+
+The Bloch panel simulates individual spins exactly: every step is the
+closed-form rotation about the effective field plus exact exponential
+relaxation, so there is no integrator error. The ensemble curve adds a
+Lorentzian spread of off-resonance frequencies chosen so the FID decays
+with T2* while each spin keeps its true T2 — which is why the spin echo
+refocuses to exp(-TE/T2) even when the FID has decayed with T2*.
+
+## Equations
+
+Rotating frame at the Larmor frequency f0 = (gamma/2pi) B0,
+gamma/2pi = 42.577478518 MHz/T for 1H.
+
+- Relaxation: Mxy(t) = Mxy(0) exp(-t/T2); Mz(t) = M0 - (M0-Mz(0)) exp(-t/T1).
+- Spin echo: S = PD (1-exp(-TR/T1)) exp(-TE/T2). The 180 pulse refocuses
+  static off-resonance, so no B0 phase and no T2* decay at the echo.
+- Inversion recovery: S = PD |1 - 2exp(-TI/T1) + exp(-TR/T1)| exp(-TE/T2).
+  Null at TI = T1 ln(2/(1+exp(-TR/T1))) — the finite-TR form matters:
+  CSF (T1 4000 ms) nulls at TI 2372 ms for TR 9000 (FLAIR), not at the
+  textbook long-TR value 2773 ms. Fat (T1 280) nulls near 180-194 ms (STIR).
+- SPGR/GRE steady state: S = PD sin(a) (1-E1)/(1-cos(a) E1) exp(-TE/T2*),
+  E1 = exp(-TR/T1). Maximum at the Ernst angle cos(a) = E1.
+- bSSFP (TR << T2, on resonance): S = PD sin(a) / (1 + r - (r-1) cos(a)),
+  r = T1/T2, peaking at (PD/2) sqrt(T2/T1). Off-resonance phase accrual
+  theta = 2pi df TR produces banding nulls at theta = pi.
+- DWI: S = S_SE exp(-b * ADC) (Stejskal-Tanner). ADC in 1e-3 mm2/s:
+  CSF 3.0, WM 0.80, acute infarct 0.45 — at b=1000 the infarct keeps
+  12.8x more signal than CSF.
+- Phase contrast: phase = pi * v / VENC (bipolar gradient first moment);
+  |v| > VENC wraps (aliasing in velocity).
+- Chemical shift: fat is 3.5 ppm below water = 224 Hz at 1.5 T, 447 Hz
+  at 3 T. Displacement in pixels = Hz / receiver bandwidth per pixel.
+  Implemented with the Fourier shift theorem on the fat-only image, so
+  fractional-pixel shifts and the resulting edge pile-up are exact.
+  Fat-water phase at TE (in/opposed phase, period 4.47 ms at 1.5 T) is
+  applied for gradient-echo sequences; the spin-echo 180 refocuses it.
+- Flow: inflow enhancement blends saturated SPGR signal toward the
+  fully-relaxed value by the fresh-spin fraction v*TR/slice; spin-echo
+  flow void removes spins that leave the slice between 90 and 180.
+- Gadolinium: 1/T1' = 1/T1 + r1 C, r1 = 4.5 L/mmol/s, C proportional to
+  dose and tissue uptake (enhancing rim, vessels, kidney cortex).
+- Field strength: T1 scales as (B0/1.5)^0.35 (fat 0.15, CSF 0.10),
+  T2 ~ (B0/1.5)^-0.05, T2* ~ (B0/1.5)^-0.18; SNR ~ B0; chemical shift
+  and susceptibility scale linearly with B0; SAR proxy ~ B0^2.
+
+## k-space and artifacts (all emergent, none painted on)
+
+- Reconstruction is a plain inverse FFT of the acquired (masked, noisy,
+  motion-corrupted) k-space. Aliasing from R-fold undersampling,
+  Gibbs ringing from truncation (overshoot 9.0% at a step edge, anchor
+  8.95%), partial-Fourier blur, and motion ghosts along the
+  phase-encode direction all arise from the acquisition model itself.
+- Centric acquisition order (centre lines first) is the teaching mode:
+  contrast is set by the centre of k-space, detail by the periphery.
+- Motion: per-line phase/amplitude errors plus periodic spikes.
+- Metal: dipole B0 perturbation around an implant -> phase accrual,
+  intra-voxel dephasing dropout, signal void at the implant.
+- B0 inhomogeneity map: smooth shim residual plus frontal-sinus and
+  ear-canal susceptibility lobes; drives GRE phase, T2* shortening and
+  bSSFP banding.
+- Noise: complex Gaussian in k-space, seeded (reproducible). Sigma
+  scaling is a documented proxy: SNR ~ B0 * voxel area * sqrt(NEX/BW).
+- FOV smaller than the object wraps anatomy periodically, as a scanner
+  folds signal from outside the FOV.
+
+## Phantoms
+
+Procedural axial brain (scalp fat, skull, cortex ribbon with gyri,
+ventricles, deep nuclei, rim-enhancing tumor with edema, acute infarct,
+carotid/MCA/basilar/sinus vessels, frontal sinus), sagittal knee
+(femur/tibia marrow, cartilage, meniscus, ACL, patella, marrow edema),
+ACR-style resolution grid (bar groups, point sources, low-contrast
+disks), axial abdomen (liver + lesion, spleen, kidneys, aorta/IVC,
+vertebra, bowel gas). Each voxel carries tissue class, B0 offset, flow
+velocity, gadolinium uptake and fat fraction.
+
+Tissue values at 1.5 T are representative literature numbers
+(Stanisz et al. 2005 and standard relaxometry tables); see
+`mri tissues [B0]`. Real values vary with age, region and sequence.
+
+## Scan time and SAR (proxies)
+
+SE/IR assume turbo spin echo with echo-train length 12; DWI assumes
+single-shot EPI (one TR per direction set); GRE/bSSFP/PC fill one
+k-space line per TR. SAR is a relative proxy ~ B0^2 * flip^2 / TR,
+not a safety calculation.
+
+## Deliberate simplifications (known biases)
+
+- Hard (instantaneous) RF pulses; no slice profile, no shaped-pulse
+  off-resonance behaviour, no magnetization transfer.
+- Single fat peak (real fat has multiple peaks; Dixon not modelled).
+- No parallel-imaging reconstruction: undersampling shows raw fold-over
+  (g-factor reported as sqrt(R) proxy only). No compressed sensing.
+- No eddy currents / EPI distortion for DWI; diffusion is isotropic
+  (no tensor/FA yet).
+- 2D single slice; through-plane flow only; no cardiac/respiratory
+  gating, no pulsatility.
+- Relaxation is mono-exponential per tissue (no multi-component T2,
+  no exchange); T2* local model is a first-order gradient approximation.
+- Signal equations are steady-state closed forms, not a full
+  Bloch simulation of every voxel through every TR (the Bloch panel
+  does the full spin simulation for the probe tissue).
+
+## Validation anchors
+
+`mri validate` checks 79 anchors in total (79/79 at v0.5.0); the original core set: Larmor frequency, chemical shift in
+Hz/px/ms, saturation recovery, inversion nulls (long-TR and finite-TR
+FLAIR), 90-degree pulse, T2 decay, spin-echo refocusing vs FID T2*
+decay, Ernst angle and Ernst/90 signal ratio, FFT roundtrip, Parseval,
+k-space DC = image sum, point-source flatness, R=2 alias ghost ratio,
+Gibbs overshoot, DWI attenuation ratio, phase-contrast pi at v=VENC,
+bSSFP optimum signal, T1 field scaling. Rerun after any physics change.
+
+## v0.2 additions
+
+- **Trajectories**: radial (golden-angle spokes, Nyquist pi*N/2) and
+  spiral (Archimedean interleaves) sampling with iterative CG
+  reconstruction on density-weighted normal equations (v0.4.1;
+  earlier gridding+prescan had a DC-pedestal bug, see D30).
+  Undersampling gives streaks/swirl instead of fold-over; motion
+  spreads as streaks. R=1 rel RMSE vs Cartesian ~0.07 at 128.
+- **SENSE**: 8-coil sensitivity model, per-coil R-fold undersampling,
+  least-squares unfolding, g-factor map statistic
+  g = sqrt([ (S^H S)^-1 ]_kk (S^H S)_kk ) >= 1. Noiseless R=2/R=3
+  unaliasing is essentially exact (anchor); noise amplification
+  sqrt(R)*g emerges from per-coil k-space noise.
+- **DTI**: tensor eigenvalues lambda1 = ADC(1+2a), lambda_perp =
+  ADC(1-a) with FA^2 = 3a^2/(1+2a^2); WM FA 0.75 gives
+  lambda = (1.68, 0.36, 0.36) x1e-3 mm2/s. Signal exp(-b g^T D g).
+- **EPI**: distortion shift = df * T_acq pixels along phase-encode
+  (PE bandwidth/pixel = 1/T_acq, T_acq = N * echo spacing, spacing
+  from receiver bandwidth), T2* echo-train apodisation, Nyquist ghost
+  tan(phi/2) for alternating-line phase error phi = 0.22 rad.
+- **Dixon**: two-point in/opposed-phase separation with shim-only
+  field-map estimate; exact when the field map is exact (anchor),
+  leakage/swaps near metal where it is not.
+- **Relaxometry**: simulated T2/T1/ADC mapping acquisitions fitted by
+  least squares; noiseless recovery <1% (anchors), error grows with
+  the noise slider.
+- **Game mode**: protocol challenges scored in the UI from core stats
+  (CNR, scan time, SAR proxy, artifact metrics, g-factor).
+
+Anchor count is now 45 (`mri validate`).
+
+## v0.3 additions
+
+- **GRAPPA**: ACS-calibrated k-space kernel (8 coils x 5 kx x 2 ky
+  sources), Tikhonov least squares, missing-line synthesis,
+  sensitivity-weighted combine. Noiseless R=3 alias metric 0.026
+  (anchor); kernel error grows with noise.
+- **Tractography**: RK2 streamlines in the principal-eigenvector
+  field, DTI colour convention in the UI (red left-right, green
+  up-down, blue diagonal). ~139 streamlines, mean 29 px at 128 matrix
+  on the brain phantom.
+- **Compressed sensing**: variable-density random sampling + FISTA
+  Haar-wavelet thresholding (100 iterations, data consistency).
+- **Slice excitation**: sinc-pulse profile, crosstalk vs gap
+  (12% at zero gap falling with gap), 2D packages vs TR, 3D slab
+  sqrt(Nz) SNR at Nz scan-time cost.
+
+Anchor count is now 53 (`mri validate`).
+
+## v0.4 additions
+
+- **MRF**: pseudo-random schedule + dictionary matching (see D24).
+- **MRS**: peak model with J-modulated lactate (D25).
+- **Crossing fibres**: two-tensor tractography zones (D26).
+- **Plug-and-play**: denoiser-prior iterative recon (D27).
+- **Perfusion**: ASL CBF + DCE Tofts kinetics (D28).
+- **fMRI BOLD**: HRF block design, t-map, motion confounds (D29).
+
+Anchor count is now 68 (`mri validate`).
+
+## v0.5 additions
+
+- **QSM** dipole inversion (TKD), **cardiac** cine/tagging/EF,
+  **CEST/MT** Z-spectrum, **low-field** SNR/time/SAR trade-offs,
+  **hyperpolarized 13C** kinetics, **MRgFUS** PRF thermometry +
+  CEM43 dose. See D31-D36.
+
+Anchor count is now 79 (`mri validate`).

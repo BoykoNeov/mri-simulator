@@ -1,0 +1,161 @@
+# Decision log
+
+- D1. One zero-crate Rust core for CLI, Windows GUI and browser WASM
+  (hand-written `extern "C"` exports, no wasm-bindgen), same pattern as
+  the Black Sea and semiconductor simulators. No parallel JS physics.
+- D2. Bloch steps are exact (Rodrigues rotation + exact exponential
+  relaxation), not Euler/RK integration. Anchors like the inversion
+  null and spin-echo refocusing then hold to numerical precision.
+- D3. Ensemble T2* dephasing uses deterministic Lorentzian quantiles of
+  off-resonance frequency, whose characteristic function is exactly
+  exp(-t/T2'), so FID decay and echo refocusing are both exact and
+  reproducible without RNG.
+- D4. Per-voxel image signal uses Bloch steady-state closed forms
+  (SE/IR/SPGR/bSSFP/DWI/PC), while the Bloch panel runs the full spin
+  simulation. Full per-voxel Bloch through all TRs would cost orders
+  of magnitude more for the same steady state.
+- D5. Artifacts are emergent from the acquisition model (k-space mask,
+  per-line motion phase, k-space noise, Fourier-shift chemical shift,
+  dipole B0 map), never painted onto the reconstructed image. Gibbs,
+  aliasing and ghosts therefore have correct magnitude and direction.
+- D6. Fat is simulated as a separate complex image so chemical-shift
+  displacement (fractional pixels, via Fourier shift theorem) and
+  fat-water phase at TE are both physical; fat saturation scales the
+  fat image before displacement.
+- D7. Finite-TR inversion null TI = T1 ln(2/(1+exp(-TR/T1))) is used in
+  the header stats; the long-TR T1 ln2 value misleads for FLAIR
+  (2773 ms vs the real 2372 ms at TR 9000).
+- D8. Noise is seeded complex Gaussian in k-space (reproducible runs);
+  sigma scaling with B0/voxel/BW/NEX is a documented proxy, normalised
+  to WM SNR ~40-100 at default settings.
+- D9. Scan-time proxy: SE/IR as turbo spin echo (ETL 12), DWI as
+  single-shot EPI, GRE/bSSFP/PC one line per TR. Conventional
+  single-echo SE timing (TR x Nphase) would report 8-19 min scans
+  that no modern protocol uses.
+- D10. Undersampling shows raw zero-fill fold-over; parallel imaging
+  reconstruction (SENSE/GRAPPA) is a future expansion, not faked.
+  g-factor reported as sqrt(R) proxy.
+- D11. Phantoms are procedural with per-voxel B0/flow/Gd-uptake/
+  fat-fraction maps, radiological convention, frontal at top.
+  Pathology (rim-enhancing tumor, acute infarct, marrow edema, liver
+  lesion) is placed to make each sequence's teaching point visible.
+- D12. Matrix 64/128/256 (radix-2 FFT). 256 is the desktop/quality
+  mode; 128 default keeps slider interaction immediate in WASM.
+
+## v0.2.0 expansions (all seven, in order)
+
+- D13. Radial/spiral trajectories sample the Cartesian k-space by
+  bilinear interpolation and reconstruct by density-compensated
+  gridding (triangular kernel, weight ~ |k|), with a constant-image
+  prescan calibration so mean brightness is preserved. Golden-angle
+  spoke order keeps partial acquisitions uniform. Streaks (radial) and
+  swirl blur (spiral) emerge from undersampling; motion becomes streaks
+  instead of coherent ghosts. Known bias: spiral mean signal +14% at
+  64 matrix from approximate density compensation.
+- D14. SENSE parallel imaging: 8 simulated coils (smooth magnitude +
+  phase sensitivities, sum |sens|^2 = 1), per-coil undersampled
+  acquisition with independent noise, least-squares unfolding of folded
+  pixel groups, exact g-factor from the normal-equations inverse.
+  GRAPPA not modelled; SENSE shows the same g-factor physics.
+- D15. Diffusion tensor: cylindrically symmetric tensor per voxel
+  (FA + fibre direction; stylised tract orientation field in brain WM:
+  callosal left-right, capsule vertical). DWI signal uses apparent ADC
+  g^T D g along the chosen gradient direction. ADC/FA maps exported.
+  No tractography yet.
+- D16. EPI readout: geometric distortion warp along phase-encode by
+  df * T_acq pixels, T2* apodisation across the echo train (PE blur),
+  alternating-line phase error 0.22 rad giving a Nyquist ghost replica
+  at FOV/2 with amplitude tan(phi/2) ~ 11%.
+- D17. Two-point Dixon: in/opposed-phase echoes synthesised from the
+  true water/fat images with B0 phase; separation uses a shim-only
+  field-map estimate, so metal/shim error causes leakage and swaps
+  exactly where the estimate is wrong. Error metric is magnitude-based.
+- D18. Relaxometry mapping: multi-echo T2 / IR T1 / multi-b ADC
+  acquisitions simulated for the probe tissue at the current noise
+  level and fitted by grid + golden-section search with exact linear
+  amplitude. Fit error therefore grows honestly with noise.
+- D19. Protocol-challenge game mode lives in the UI presentation layer
+  (scoring from core header stats); no game logic in the physics core.
+
+## v0.3.0 expansions (in order)
+
+- D20. GRAPPA: kernel calibrated by least squares on ACS centre lines
+  (|ky| < 16), sources = 8 coils x 5 kx offsets x 2 nearest acquired
+  ky lines, Tikhonov-regularised normal equations shared across target
+  coils. Missing lines synthesised in k-space; sensitivity-weighted
+  coil combine. Kernel calibration error reported (rises with noise,
+  as in reality). SENSE (image-domain) and GRAPPA (k-space) now sit
+  side by side for comparison.
+- D21. Tractography: deterministic RK2 streamlines through the tensor
+  principal-eigenvector field, doubled-angle interpolation, seeds in
+  WM, stop at FA < 0.25 or non-WM. Single-tensor model: crossing
+  fibres are not resolved (documented in UI).
+- D22. Compressed sensing: variable-density random k-space mask
+  (centre fully sampled), FISTA with Haar-wavelet soft-thresholding
+  and exact data consistency, 100 iterations. Lambda scales with
+  sqrt(R) and image magnitude. Alias metric at R=4 roughly halves
+  vs zero-fill; residual error is the honest CS failure mode
+  (staircase/texture loss), not hidden.
+- D23. Slice excitation: windowed-sinc RF profile (TBW 4, small-tip
+  FT), FWHM ~0.95 thickness units. 2D multi-slice: crosstalk overlap
+  integral vs gap, adjacent-slice saturation factor, packages =
+  ceil(slices / floor(TR/70ms)) multiplying scan time. 3D slab:
+  SNR factor sqrt(Nz), scan time x Nz, slab profile factor 0.95.
+
+## v0.4.0 expansions (all six, in order)
+
+- D24. MR fingerprinting: 200-TR pseudo-random flip/TR schedule with
+  inversion preparation; spoiled-GRE Mz recurrence plus a FISP-like
+  coherent-pathway term sin^2(a/2)exp(-TR/T2) for T2 sensitivity
+  (full EPG not modelled). Dictionary ~1.5k entries over log T1/T2
+  grids, normalised dot-product matching. WM recovery T1 1.6%,
+  T2 9.6% noiseless (grid resolution + degeneracy, stated).
+- D25. MRS: Lorentzian peak model (NAA/Cr/Cho/Lac doublet/Lip/mI/
+  residual water), tissue-dependent amplitudes, lactate J-modulation
+  cos(pi*J*TE) inverting at TE 144 ms, linewidth from shim/field.
+  Phenomenological amplitudes, exact J-modulation and ppm positions.
+- D26. Crossing fibres: two-tensor zones (centrum semiovale);
+  single-tensor mode averages populations into a wrong diagonal,
+  two-tensor mode lets streamlines keep their incoming direction.
+- D27. Plug-and-play recon: variable-density sampling, 25 iterations
+  of data-consistency + edge-preserving bilateral denoiser prior.
+  Not a learned network; lesion-smoothing risk at high R documented.
+- D28. Perfusion: ASL CBF map by tissue (GM 62, WM 24, tumor 85,
+  infarct 9 ml/100g/min, flow-scaled); DCE gamma-variate AIF +
+  Tofts model, Ktrans grid-fit (ve fixed) recovering truth <1%
+  noiseless.
+- D29. fMRI: block design, double-gamma HRF convolution, posterior
+  GM activation, correlation t-map with autocorrelation-reduced DOF;
+  motion spikes + noise degrade t (anchor: t drops ~3.8 at motion 0.9).
+
+- D30. Trajectory recon fixed properly (v0.4.1, supersedes D13's
+  gridding+prescan): audit found DC overweighting (every spoke through
+  k=0) produced a pedestal, crushed contrast (max 0.26 vs 0.83), and
+  made undersampling invisible, while mean-preservation anchors passed.
+  Recon is now iterative CG on density-weighted normal equations
+  (A^H W A + lambda I)x = A^H W b, exact bilinear sampling/splat adjoint
+  pair, 60 iterations. Radial/spiral R=1 rel RMSE vs Cartesian
+  0.069/0.075 at 128, max ratio 0.93, R=4 RMSE worse by 0.13 — new
+  regression anchors. Alias metric now also reported for trajectory
+  and recon modes at R=1.
+
+## v0.5.0 expansions (all six, in order)
+
+- D31. QSM: susceptibility distribution (WM -20 ppb myelin, iron nuclei
+  +120, calcification -150, deoxy blood +80), forward field via dipole
+  kernel D(k)=1/3-ky^2/k^2, TKD inversion (threshold 0.15). Recovered
+  iron +109, calc -140, WM -23 ppb; cone streaking emerges.
+- D32. Cardiac: short-axis cine, phase-dependent contraction/wall
+  thickening, tagging grid in material coordinates, Simpson-calibrated
+  volumes (EDV ~142 ml, EF 62%), arrhythmia (motion) corrupts EF.
+- D33. CEST/MT: Z-spectrum Lorentzian pools (direct, broad MT, amide
+  3.5 ppm tumor-elevated, NOE -3.5); MTRasym tumor exceeds WM by
+  ~3.5 points. Phenomenological amplitudes.
+- D34. Low-field trade-offs always computed from B0: SNR ~ B0,
+  time-to-match-SNR ~ 1/B0^2 (7.4x at 0.55T), SAR ~ B0^2,
+  chemical shift Hz linear in B0.
+- D35. Hyperpolarized 13C: analytic two-pool pyruvate->lactate
+  kinetics with T1 decay + flip depletion; tumor AUC ratio ~5x WM.
+- D36. MRgFUS: Gaussian focal heating to 61C, PRF thermometry phase
+  (-0.01 ppm/C), CEM43 thermal dose integral (>>240 min ablation
+  threshold at peak temperature).

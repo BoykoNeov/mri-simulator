@@ -1,0 +1,26 @@
+[package]
+name = "mri"
+version = "0.5.0"
+edition = "2021"
+description = "Interactive MRI physics simulator: Bloch equations, k-space, contrast, artifacts, flow, diffusion. One Rust core for desktop and browser (WASM)."
+license = "MIT"
+
+[lib]
+name = "mri"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "mri"
+path = "src/main.rs"
+
+[[bin]]
+name = "mri-gui"
+path = "src/bin/mri-gui.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
