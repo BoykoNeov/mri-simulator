@@ -27,7 +27,7 @@ pub mod wasm;
 
 use bloch::{chem_shift_hz, ernst_angle_deg, ir_null_ti_ms, larmor_mhz, Pulse, Vec3};
 use fft::C;
-use phantom::{phantom_at, TISSUE_BASE, N_TISSUES};
+use phantom::{phantom_at_z, TISSUE_BASE, N_TISSUES};
 
 pub const SEQ_SE: usize = 0;
 pub const SEQ_GRE: usize = 1;
@@ -102,6 +102,10 @@ pub struct Input {
     pub mrf_model: f64,
     /// CEST model: 0 = simple Lorentzian sum, 1 = Bloch-McConnell
     pub cest_model: f64,
+    /// Internal: through-plane position -1..1 (volume stack)
+    pub slice_z: f64,
+    /// Internal: recursion guard for volume stack
+    pub in_volume: bool,
 }
 
 impl Default for Input {
@@ -119,7 +123,7 @@ impl Default for Input {
             map_mode: 0, tracts: 0.0, slice_mode: 0, slices: 1.0,
             gap_pct: 20.0, mrf: 0.0, mrs: 0.0, crossing: 0.0, perf: 0,
             fmri: 0.0, qsm: 0.0, cardiac_phase: -1.0, cest: 0.0, c13: 0.0,
-            fus: 0.0, mrf_model: 1.0, cest_model: 1.0,
+            fus: 0.0, mrf_model: 1.0, cest_model: 1.0, slice_z: 0.0, in_volume: false,
         }
     }
 }
@@ -332,6 +336,7 @@ pub struct Output {
     pub c13_data: Vec<f64>,      // 180
     pub temp_map: Vec<f64>,      // n x n degC
     pub stats4: Vec<f64>,        // 24
+    pub volume: Vec<f64>,        // 16 x 64 x 64 slice stack
 }
 
 const CURVE_TISSUES: [usize; 6] = [
@@ -367,7 +372,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
             let mut y = ((iy as f64 + 0.5) / n as f64 * 2.0 - 1.0) * scale;
             x = ((x + 1.0).rem_euclid(2.0)) - 1.0;
             y = ((y + 1.0).rem_euclid(2.0)) - 1.0;
-            let v = phantom_at(inp.phantom, x, y);
+            let v = phantom_at_z(inp.phantom, x, y, inp.slice_z);
             let idx = iy * n + ix;
             tissue_map[idx] = v.tissue as f64;
             adc_map[idx] = TISSUE_BASE[v.tissue as usize][4];
@@ -927,6 +932,27 @@ pub fn simulate(inp_raw: &Input) -> Output {
         tissue_table.extend_from_slice(&[p.pd, p.t1, p.t2, p.t2star, p.adc, 0.0]);
     }
 
+    // ---- multi-slice volume stack (full sim per slice at 64) ----
+    let mut volume = vec![0.0f64; 16 * 64 * 64];
+    let mut vol_count = 0usize;
+    if !inp.in_volume && inp.slices > 1.0 {
+        vol_count = (inp.slices.round() as usize).min(16);
+        for k in 0..vol_count {
+            let z = if vol_count > 1 {
+                -1.0 + 2.0 * k as f64 / (vol_count - 1) as f64
+            } else { 0.0 };
+            let sub = Input {
+                matrix: 64, slice_z: z, in_volume: true,
+                mrf: 0.0, mrs: 0.0, perf: 0, fmri: 0.0, qsm: 0.0,
+                cest: 0.0, c13: 0.0, fus: 0.0, tracts: 0.0,
+                cardiac_phase: -1.0, map_mode: 0, dixon: 0.0, epi: 0.0,
+                ..inp.clone()
+            };
+            let out = simulate(&sub);
+            volume[k * 4096..(k + 1) * 4096].copy_from_slice(&out.image);
+        }
+    }
+    stats4[23] = vol_count as f64;
     Output {
         header,
         image,
@@ -962,6 +988,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
         c13_data,
         temp_map,
         stats4: stats4.to_vec(),
+        volume,
     }
 }
 
@@ -1090,6 +1117,7 @@ pub fn flatten(out: &Output) -> Vec<f64> {
     v.extend_from_slice(&out.c13_data);
     v.extend_from_slice(&out.temp_map);
     v.extend_from_slice(&out.stats4);
+    v.extend_from_slice(&out.volume);
     v
 }
 
@@ -1355,6 +1383,11 @@ pub fn validate() -> Vec<(&'static str, f64, f64, f64)> {
             advanced3::cest_bm_mtrasym_no_exchange(&Input { probe: 6, b0: 3.0, ..base }), 0.0, 0.5));
         a.push(("CEST simple-vs-BM Z RMS",
             advanced3::cest_simple_vs_bm_rms(&Input { probe: 6, ..base }), 0.43, 0.15));
+        let vol = simulate(&Input { slices: 9.0, ..base });
+        a.push(("Volume slice count", vol.stats4[23], 9.0, 0.1));
+        let mean_slice = |k: usize| vol.volume[k * 4096..(k + 1) * 4096].iter().sum::<f64>() / 4096.0;
+        a.push(("Volume pole/center mean signal", mean_slice(0) / mean_slice(4), 0.75, 0.35));
+        a.push(("Volume slices differ (center-pole)", mean_slice(4) - mean_slice(0), 0.05, 0.1));
         let cest_simple = simulate(&Input { cest: 1.0, probe: 6, cest_model: 0.0, ..base });
         a.push(("CEST simple-model MTRasym tumor (%)", cest_simple.stats4[9], 4.0, 3.0));
         let lf = simulate(&Input { b0: 0.55, ..base });

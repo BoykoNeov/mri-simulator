@@ -73,6 +73,8 @@ pub extern "C" fn mri_sim(
         fus,
         mrf_model,
         cest_model,
+        slice_z: 0.0,
+        in_volume: false,
     };
     let flat = flatten(&simulate(&input));
     unsafe {

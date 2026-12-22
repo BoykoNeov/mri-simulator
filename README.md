@@ -1,9 +1,9 @@
-# MRI Simulator v0.7.0
+# MRI Simulator v0.8.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows
 desktop and in the browser (WASM) with identical physics, so the two
-can never drift apart. Validated against 87/87 physics anchors
+can never drift apart. Validated against 90/90 physics anchors
 (`mri validate`); simplifications are documented in `docs/MODEL.md`.
 
 **Live demo:** https://boykoneov.github.io/mri-simulator/

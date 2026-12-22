@@ -90,6 +90,17 @@ fn vox(tissue: u8, x: f64, y: f64) -> Voxel {
     }
 }
 
+/// Through-plane variant: anatomy shrinks toward the poles and
+/// drifts slightly, as a real head/body cross-section does.
+/// z in [-1, 1] across the slice stack; z = 0 is the reference slice.
+pub fn phantom_at_z(kind: usize, x: f64, y: f64, z: f64) -> Voxel {
+    if z == 0.0 {
+        return phantom_at(kind, x, y);
+    }
+    let scale = 1.0 - 0.20 * z * z;
+    phantom_at(kind, x / scale + 0.07 * z, y / scale + 0.05 * z)
+}
+
 pub fn phantom_at(kind: usize, x: f64, y: f64) -> Voxel {
     match kind {
         1 => knee(x, y),

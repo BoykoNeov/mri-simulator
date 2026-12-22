@@ -90,7 +90,7 @@ fn flatten_layout_lengths() {
     for matrix in [64usize, 128, 256] {
         let out = simulate(&Input { matrix, ..Default::default() });
         let flat = flatten(&out);
-        let expect = 64 + 13 * matrix * matrix + 64 + 384 + 64 + 384 + 1024 + 512 + 66 + 48 + 200*64*2 + 200 + 128 + 16 + 400 + 512 + 180 + 240 + 24 + 256 + 180 + 24;
+        let expect = 64 + 13 * matrix * matrix + 64 + 384 + 64 + 384 + 1024 + 512 + 66 + 48 + 200*64*2 + 200 + 128 + 16 + 400 + 512 + 180 + 240 + 24 + 256 + 180 + 24 + 16*64*64;
         assert_eq!(flat.len(), expect, "matrix {}", matrix);
         assert_eq!(flat[0], matrix as f64);
     }
@@ -244,4 +244,15 @@ fn cest_bloch_mcconnell_and_toggle() {
 fn advanced3_no_exchange_small() -> bool {
     mri::advanced3::cest_bm_mtrasym_no_exchange(
         &Input { probe: 6, b0: 3.0, ..Default::default() }).abs() < 0.5
+}
+
+#[test]
+fn volume_stack_varies_through_plane() {
+    let out = simulate(&Input { slices: 9.0, noise_pct: 0.0, matrix: 64,
+        ..Default::default() });
+    assert_eq!(out.stats4[23], 9.0);
+    let mean = |k: usize| out.volume[k * 4096..(k + 1) * 4096].iter().sum::<f64>();
+    assert!(mean(4) > mean(0) * 1.1);
+    let single = simulate(&Input { noise_pct: 0.0, matrix: 64, ..Default::default() });
+    assert_eq!(single.stats4[23], 0.0);
 }

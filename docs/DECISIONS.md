@@ -188,3 +188,15 @@
   default BM) per Boyko's fidelity-toggle directive. Measured
   simple-vs-BM Z-spectrum RMS 0.43 (tumor, 1.5T): the simple
   model badly underestimates direct+MT saturation depth.
+
+## v0.8.0 — Multi-slice volume viewer
+
+- D39. Slices > 1 now builds a real stack: full simulation per
+  slice at 64 matrix (cap 16), anatomy varying through-plane
+  (phantom_at_z: shrink toward poles + drift, z=0 reference).
+  Volume block appended to flat output (16x64x64), count in
+  stats4[23]. UI scrubber renders stored slices without
+  re-simulating; spacing 5 mm x (1+gap). Pole/center mean signal
+  0.64. Caveat: stack slices at 64 matrix regardless of main
+  matrix; through-plane anatomy is a smooth deformation of the
+  2D phantom, not a true 3D phantom.

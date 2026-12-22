@@ -539,12 +539,28 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
         <output id="gapOut">20%</output>
       </div>
     </div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin:10px 0 2px">
+      <canvas id="volCanvas" width="256" height="256" style="width:256px;max-width:100%;flex:0 1 256px"
+        aria-label="Multi-slice volume viewer"></canvas>
+      <div style="flex:1 1 220px;min-width:200px">
+        <div class="sliderrow" style="grid-template-columns:92px 1fr">
+          <label for="volScrub">Scrub slice</label>
+          <input type="range" id="volScrub" min="0" max="0" step="1" value="0" disabled>
+        </div>
+        <p class="fitread" id="volRead">Single slice — raise Slices to build a stack.</p>
+        <p class="caption">Scrubbing re-renders from the stored stack — no re-simulation.
+          Slice thickness 5 mm; spacing grows with the slice gap.</p>
+      </div>
+    </div>
     <canvas id="sliceCanvas" width="1240" height="360" aria-label="Slice excitation profile"></canvas>
     <p class="fitread" id="sliceRead">—</p>
     <p class="caption">The RF pulse is not a perfect box: its profile (sinc pulse, finite time–bandwidth) has
       soft edges and side lobes, so neighbouring slices partially saturate each other — <b>crosstalk</b>.
       A gap and interleaved slice order are the classic fixes. A 3D slab excites the whole volume every TR and
-      encodes partitions with a second phase-encode gradient: SNR grows as √N<sub>z</sub>, scan time as N<sub>z</sub>.</p>
+      encodes partitions with a second phase-encode gradient: SNR grows as √N<sub>z</sub>, scan time as N<sub>z</sub>.
+      In the stack viewer above, each slice is a full simulation at 64 matrix with anatomy varying
+      through-plane (structures shrink and shift toward the poles); the centre slice corresponds to the
+      main image, and in 2D mode the crosstalk factor scales every slice.</p>
   </section>
 </main>
 
@@ -1101,7 +1117,8 @@ function parseAndRender(flat){
      tract:take(200*64*2),tractLen:take(200),sliceProfile:take(64*2),stats2:take(16),
      mrf:take(400),mrs:take(256*2),perf:take(60*3),fmri:take(120*2),
      cbf:take(nn),bold:take(nn),stats3:take(24),
-     qsm:take(nn),cardiac:take(nn),cest:take(128*2),c13:take(60*3),temp:take(nn),stats4:take(24)};
+     qsm:take(nn),cardiac:take(nn),cest:take(128*2),c13:take(60*3),temp:take(nn),stats4:take(24),
+     volume:take(16*64*64)};   /* slice stack: 16 x 64x64, zero-padded; stats4[23]=count */
   renderAll();
 }
 
@@ -2286,8 +2303,63 @@ $("gapSlider").addEventListener("input",ev=>{
   P.gap=+ev.target.value; $("gapOut").textContent=fmt(P.gap,0)+"%";
   clearPresetActive(); schedule(60);
 });
+/* ================= multi-slice volume viewer =================
+   Stack arrives with every sim (D.volume, count in stats4[23]);
+   scrubbing only re-renders the stored slice — never re-runs. */
+let volSlice=0, volCountPrev=-1;
+function volCount(){ return D&&D.stats4?clamp(Math.round(D.stats4[23]||0),0,16):0; }
+function renderVolumeSlice(){
+  const canvas=$("volCanvas"), read=$("volRead"), scrub=$("volScrub");
+  if(!canvas||!D) return;
+  const count=volCount();
+  const ctx=ctx2d(canvas,256,256);
+  if(count<=1||!D.volume){
+    scrub.disabled=true; scrub.max=0; scrub.value=0;
+    ctx.fillStyle="#02060c"; ctx.fillRect(0,0,256,256);
+    ctx.fillStyle="#5f748c"; ctx.font="15px system-ui,sans-serif"; ctx.textAlign="center";
+    ctx.fillText("No stack yet",128,122);
+    ctx.fillText("raise Slices above 1",128,146);
+    read.innerHTML="Single slice — raise Slices to build a stack.";
+    return;
+  }
+  volSlice=clamp(Math.round(volSlice),0,count-1);
+  scrub.disabled=false; scrub.max=count-1; scrub.value=volSlice;
+  /* 64x64 slice, same colormap/windowing as the main image */
+  off.width=64; off.height=64;
+  const octx=off.getContext("2d");
+  const im=octx.createImageData(64,64), d=im.data, base=volSlice*64*64;
+  for(let i=0;i<64*64;i++){
+    const v=clamp(D.volume[base+i]/winHi,0,1), g=Math.pow(v,0.92)*255, j=i*4;
+    d[j]=g*0.93; d[j+1]=g*0.98; d[j+2]=Math.min(255,g*1.05+4); d[j+3]=255;
+  }
+  octx.putImageData(im,0,0);
+  ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
+  ctx.fillStyle="#02060c"; ctx.fillRect(0,0,256,256);
+  ctx.drawImage(off,0,0,256,256);
+  const center=Math.round((count-1)/2);
+  const spacing=5*(1+P.gap/100);           /* mm: 5 mm thickness + gap */
+  const zMm=(volSlice-(count-1)/2)*spacing;
+  read.innerHTML="<b>slice "+(volSlice+1)+"/"+count+"</b>, z = <b>"+
+    (zMm>=0?"+":"")+fmt(zMm,1)+" mm</b>"+
+    (volSlice===center?" (center)":"")+
+    (P.slices>count?" · stack capped at 16":"")+
+    " · spacing "+fmt(spacing,1)+" mm";
+}
+function syncVolume(){
+  const count=volCount();
+  if(count!==volCountPrev){               /* new stack size: start centred */
+    volCountPrev=count;
+    volSlice=count>1?Math.round((count-1)/2):0;
+  }
+  renderVolumeSlice();
+}
+$("volScrub").addEventListener("input",ev=>{
+  volSlice=+ev.target.value;
+  renderVolumeSlice();                     /* stored output only, no sim */
+});
 function drawSlice(){
   if(!D) return;
+  syncVolume();
   const xs=[],ys=[];
   for(let i=0;i<64;i++){ xs.push(D.sliceProfile[i*2]); ys.push(D.sliceProfile[i*2+1]); }
   drawChart($("sliceCanvas"),xs,[{ys:ys,color:"#22d3ee",width:2.8}],
@@ -2583,7 +2655,9 @@ const STATIC_TIPS={
  c13Tgl:"Hyperpolarized 13C: pyruvate-to-lactate kinetics of the probe tissue. Non-renewable polarization decays in ~a minute.",
  fusTgl:"MR-guided focused ultrasound: focal heating of the lesion with PRF thermometry and CEM43 dose. See Temperature tab.",
  sliceModeSel:"2D multi-slice (interleaved slices, crosstalk, packages) vs 3D slab (partition encoding, sqrt(Nz) SNR, Nz time).",
- slicesSlider:"Number of slices (2D) or partitions (3D). In 2D, slices that do not fit in TR force extra packages and multiply scan time.",
+ slicesSlider:"Number of slices (2D) or partitions (3D). Above 1, a slice stack (up to 16) appears in the viewer below. In 2D, slices that do not fit in TR force extra packages and multiply scan time.",
+ volScrub:"Scrub through the simulated slice stack (centre slice = main image). Re-renders from the stored stack, no re-simulation. Structures shrink/shift toward the poles.",
+ volCanvas:"Multi-slice stack viewer: each slice is a full 64-matrix simulation with through-plane anatomy change; centre slice corresponds to the main image. In 2D mode the crosstalk factor applies to every slice.",
  gapSlider:"Slice gap as % of thickness (2D only): bigger gap, less crosstalk saturation of neighbours, less coverage.",
  lowFieldChip:"Current field strength for the low-field trade-off panel — change it with Field strength B0 in the console.",
  lowFieldRead:"The B0 bargain in numbers: SNR, time-to-match-SNR, SAR and chemical shift vs 1.5 T. Portable scanners live at 0.55 T and below.",
@@ -2616,7 +2690,7 @@ const H2_TIPS=[
  ["Low-field","Portable-MRI trade-offs as B0 falls: SNR and time vs SAR, artifacts, cost and access."],
  ["Hyperpolarized","13C pyruvate kinetics: metabolic conversion imaged before the polarization decays."],
  ["MRgFUS","Therapy under MR guidance: focused-ultrasound heating, PRF thermometry, thermal dose."],
- ["Slice selection","Real RF slice profiles, neighbour crosstalk, slice packages vs 3D slab encoding."],
+ ["Slice selection","Real RF slice profiles, neighbour crosstalk, slice packages vs 3D slab encoding — plus a scrubbable slice stack (raise Slices)."],
  ["Console","All scanner controls, grouped. Hover anything ~1 s for help; click group headings to collapse."],
 ];
 function applyStaticTips(){

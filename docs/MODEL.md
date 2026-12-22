@@ -208,4 +208,8 @@ Anchor count is now 68 (`mri validate`).
 - **CEST Bloch-McConnell** multi-pool exchange, toggleable simple
   model (D38); MTRasym B0-dependent, no-exchange control zero.
 
-Anchor count is now 87 (`mri validate`).
+## v0.8 addition
+
+- **Multi-slice volume** stack with through-plane anatomy (D39).
+
+Anchor count is now 90 (`mri validate`).
