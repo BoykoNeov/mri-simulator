@@ -166,6 +166,20 @@ aside .panel{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow-y:a
 .banner{display:none;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.5);color:#fecdd3;
   border-radius:12px;padding:11px 14px;margin-bottom:16px;font-size:14px}
 .banner.show{display:block}
+#tourCard{position:fixed;right:16px;bottom:16px;z-index:1001;width:min(440px,calc(100vw - 24px));
+  background:rgba(8,15,26,.97);border:1px solid var(--acc);border-radius:14px;padding:16px 18px;
+  box-shadow:0 18px 48px rgba(0,0,0,.65);display:none}
+#tourCard.show{display:block}
+#tourCard h2{margin:0 0 6px;font-size:15px;text-transform:none;letter-spacing:0;color:var(--txt)}
+#tourCard p{margin:0;color:var(--mut);font-size:14px;line-height:1.6}
+#tourCard p b{color:var(--acc)}
+#tourCard .tourfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+#tourCard .tourcount{color:var(--dim);font-size:12.5px;font-variant-numeric:tabular-nums}
+#tourCard .tourbtns{display:flex;gap:8px}
+#tourCard button:disabled{opacity:.35;cursor:not-allowed}
+.tour-highlight{outline:2px solid var(--amber)!important;outline-offset:3px;
+  box-shadow:0 0 0 5px rgba(251,191,36,.18),0 10px 30px rgba(0,0,0,.35)!important}
+@media (max-width:720px){#tourCard{right:12px;left:12px;bottom:12px;width:auto}}
 footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
 @media (max-width:1080px){
   .layout{grid-template-columns:1fr}
@@ -214,7 +228,8 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
 
 <nav class="presets" id="presets" aria-label="Protocol presets, grouped by category">
   <div class="presetshead"><b>Presets</b>
-    <span>Grouped by category · hover any button, control or readout for ~1 s for help</span></div>
+    <span>Grouped by category · hover any button, control or readout for ~1 s for help</span>
+    <button id="tourBtn" data-tip="A 12-step walk through the simulator: k-space, contrast, aliasing, SENSE, motion, Dixon, diffusion, fingerprinting, CEST, multi-slice and QSM. Each step loads a real preset and highlights the panel to watch. Esc exits any time.">🎓 Guided tour</button></div>
 </nav>
 
 <div class="banner" id="banner" role="alert"></div>
@@ -222,7 +237,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
 <div class="layout">
 <main>
   <!-- ======= image + k-space ======= -->
-  <section class="panel">
+  <section class="panel" id="viewPanel">
     <div class="viewgrid">
       <div>
         <div class="viewhead"><h2>Reconstructed image</h2><span class="chip" id="chipMatrix">—</span></div>
@@ -323,7 +338,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
   </section>
 
   <!-- ======= protocol challenge game ======= -->
-  <section class="panel" aria-label="Protocol challenge game">
+  <section class="panel" id="gamePanel" aria-label="Protocol challenge game">
     <div class="viewhead"><h2>🎯 Protocol challenge</h2>
       <span class="chip scorechip" id="gameScore">free play</span></div>
     <div class="gamehead">
@@ -372,7 +387,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       protocols spend so long averaging.</p>
   </section>
   <!-- ======= MR fingerprinting ======= -->
-  <section class="panel" aria-label="MR fingerprinting">
+  <section class="panel" id="mrfPanel" aria-label="MR fingerprinting">
     <div class="viewhead"><h2>MR fingerprinting — dictionary matching</h2>
       <label class="check"><input type="checkbox" id="mrfTgl"> fingerprinting on</label>
       <select id="mrfModelSel" aria-label="MRF signal model" style="width:auto;min-width:210px">
@@ -432,7 +447,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       correlated with the task is fMRI's oldest confound and it eats the t-values alive.</p>
   </section>
   <!-- ======= QSM ======= -->
-  <section class="panel" aria-label="Quantitative susceptibility mapping">
+  <section class="panel" id="qsmPanel" aria-label="Quantitative susceptibility mapping">
     <div class="viewhead"><h2>QSM — quantitative susceptibility mapping</h2>
       <label class="check"><input type="checkbox" id="qsmTgl"> QSM on</label></div>
     <p class="fitread" id="qsmRead">Turn QSM on: GRE phase is unwrapped to a field map, then the dipole
@@ -466,7 +481,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       gating) and frames from different cycle positions get mixed — EF accuracy collapses.</p>
   </section>
   <!-- ======= CEST / MT ======= -->
-  <section class="panel" aria-label="CEST and magnetization transfer">
+  <section class="panel" id="cestPanel" aria-label="CEST and magnetization transfer">
     <div class="viewhead"><h2>CEST / MT — saturation transfer</h2>
       <label class="check"><input type="checkbox" id="cestTgl"> CEST on</label>
       <select id="cestModelSel" aria-label="CEST signal model" style="width:auto;min-width:210px">
@@ -521,7 +536,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       below it tissue recovers, above it coagulates.</p>
   </section>
   <!-- ======= slice profile / 2D vs 3D ======= -->
-  <section class="panel" aria-label="Slice selection">
+  <section class="panel" id="slicePanel" aria-label="Slice selection">
     <div class="viewhead"><h2>Slice selection — 2D multi-slice vs 3D slab</h2>
       <select id="sliceModeSel" aria-label="Slice mode" style="width:auto;min-width:210px">
         <option value="0">2D multi-slice</option>
@@ -572,6 +587,19 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
     <div id="controls"></div>
   </section>
 </aside>
+</div>
+
+<div id="tourCard" role="dialog" aria-label="Guided tour" aria-live="polite">
+  <h2 id="tourTitle"></h2>
+  <p id="tourText"></p>
+  <div class="tourfoot">
+    <span class="tourcount" id="tourCount"></span>
+    <span class="tourbtns">
+      <button id="tourBack">← Back</button>
+      <button id="tourExit">Exit</button>
+      <button id="tourNext" class="primary">Next →</button>
+    </span>
+  </div>
 </div>
 
 <footer>Educational simulator — not for diagnosis. One Rust core serves the offline Windows desktop app and this
@@ -698,35 +726,32 @@ PRESET_CATS.forEach(([cat])=>{
   const lab=document.createElement("span"); lab.className="plabel"; lab.textContent=cat;
   g.appendChild(lab); $("presets").appendChild(g); presetGroupEls[cat]=g;
 });
+const presetBtns={};
+function applyPreset(name, overOverride){
+  const entry=PRESETS.find(([n])=>n===name);
+  const over=overOverride||(entry?entry[1]:{});
+  const phantom=P.phantom, probe=over.probe!==undefined?over.probe:P.probe;
+  P=Object.assign({},BASE,over,{phantom:phantom,probe:probe});
+  document.querySelectorAll("#presets button").forEach(b=>b.classList.remove("active"));
+  if(name&&presetBtns[name]) presetBtns[name].classList.add("active");
+  const setView=v=>{ sideView=v;
+    document.querySelectorAll(".tabs button").forEach(b=>
+      b.classList.toggle("active",b.dataset.view===v)); };
+  if(over.perf) setView("cbf");
+  if(over.fmri) setView("bold");
+  if(over.qsm) setView("qsm");
+  if(over.cardiac!==undefined&&over.cardiac>=0) setView("cardiac");
+  if(over.fus) setView("temp");
+  if(over.tracts) setView("fa");
+  syncControls(); schedule(0);
+  return setView;
+}
 PRESETS.forEach(([name,over])=>{
   const btn=document.createElement("button");
   btn.textContent=name;
   if(PRESET_TIPS[name]) btn.dataset.tip=PRESET_TIPS[name];
-  btn.addEventListener("click",()=>{
-    const phantom=P.phantom, probe=over.probe!==undefined?over.probe:P.probe;
-    P=Object.assign({},BASE,over,{phantom:phantom,probe:probe});
-    document.querySelectorAll("#presets button").forEach(b=>b.classList.remove("active"));
-    btn.classList.add("active");
-    if(over.perf){ sideView="cbf";
-      document.querySelectorAll(".tabs button").forEach(b=>
-        b.classList.toggle("active",b.dataset.view==="cbf")); }
-    if(over.fmri){ sideView="bold";
-      document.querySelectorAll(".tabs button").forEach(b=>
-        b.classList.toggle("active",b.dataset.view==="bold")); }
-    if(over.qsm){ sideView="qsm";
-      document.querySelectorAll(".tabs button").forEach(b=>
-        b.classList.toggle("active",b.dataset.view==="qsm")); }
-    if(over.cardiac!==undefined&&over.cardiac>=0){ sideView="cardiac";
-      document.querySelectorAll(".tabs button").forEach(b=>
-        b.classList.toggle("active",b.dataset.view==="cardiac")); }
-    if(over.fus){ sideView="temp";
-      document.querySelectorAll(".tabs button").forEach(b=>
-        b.classList.toggle("active",b.dataset.view==="temp")); }
-    if(over.tracts){ sideView="fa";
-      document.querySelectorAll(".tabs button").forEach(b=>
-        b.classList.toggle("active",b.dataset.view==="fa")); }
-    syncControls(); schedule(0);
-  });
+  btn.addEventListener("click",()=>applyPreset(name));
+  presetBtns[name]=btn;
   (presetGroupEls[presetCatOf[name]]||$("presets")).appendChild(btn);
 });
 
@@ -2770,6 +2795,87 @@ document.addEventListener("touchstart",ev=>{
   document.addEventListener(name,()=>{
     if(touchTimer){ clearTimeout(touchTimer); touchTimer=null; }
   },{passive:true}));
+
+/* ================= guided tour ================= */
+const TOUR_STEPS=[
+ {title:"Welcome — the scanner fills k-space, not a picture",
+  preset:"T2 SE", view:"kspace", target:"viewPanel",
+  text:"This is a T2-weighted brain scan, computed live by the Rust core. The bright blob in the middle of the right panel is <b>k-space</b>: the scanner measures spatial frequencies, not pixels. The <b>centre carries contrast and overall brightness</b>, the <b>edges carry fine detail</b> — press <b>Acquire k-space</b> below and watch contrast arrive first, detail last."},
+ {title:"T1 vs T2 contrast — same head, opposite fluid",
+  preset:"T1 SE", view:"kspace", target:"viewPanel",
+  text:"Now a T1-weighted scan: short TR and TE. Fat and white matter are bright, but the <b>CSF in the ventricles has gone dark</b> — it was the brightest thing on the previous T2 image. Nothing about the anatomy changed; only the timing weights each tissue's T1 and T2 differently. That is the whole game of MRI contrast."},
+ {title:"FLAIR — nulling a tissue on purpose",
+  preset:"FLAIR", view:"kspace", target:"viewPanel",
+  text:"Inversion recovery first flips all magnetization upside down, then waits. At one specific inversion time, TI, a chosen tissue passes through zero and contributes no signal. FLAIR picks the <b>CSF null</b>, so free fluid goes black while the lesion beside the ventricle — bright on T2 but hidden against bright CSF — now stands out clearly."},
+ {title:"Aliasing — skipping lines folds the image",
+  params:{seq:0,tr:4000,te:95,flip:90,r:4,recon:0}, view:"kspace", target:"viewPanel",
+  text:"Here we acquire only every fourth phase-encode line (R = 4) and reconstruct naively. The missing lines make anatomy <b>fold over itself</b> in ghostly copies — this is aliasing, and it is why scan time and field of view fight each other. The next step shows how parallel imaging unfolds exactly this mess."},
+ {title:"SENSE — coil geometry unfolds the fold",
+  preset:"SENSE R=3", view:"kspace", target:"viewPanel",
+  text:"SENSE still skips lines (R = 3), but each receiver coil sees the folded anatomy with a different spatial sensitivity. That extra information lets the reconstruction <b>unfold the overlap</b> exactly. The price is noise: where coils look too similar, the g-factor amplifies noise — check the scanner readouts for the mean g-factor."},
+ {title:"Motion — ghosts along the phase direction",
+  params:{seq:0,tr:2500,te:80,flip:90,motion:0.8}, view:"kspace", target:"viewPanel",
+  text:"k-space lines are acquired one after another over minutes, so a moving patient corrupts each line differently. The result is <b>ghost copies smeared along the phase-encode direction</b>, plus blurring. Radial trajectories (try that preset later) resist this because every spoke re-measures the k-space centre."},
+ {title:"Dixon — separating fat and water, and the swap",
+  params:{seq:1,tr:600,te:25,flip:20,dixon:1,metal:0.7}, view:"water", target:"viewPanel",
+  text:"Fat and water protons precess at slightly different frequencies, so two echoes at chosen times let Dixon algebra split them into <b>water-only and fat-only images</b> (this is the water image; try the Fat tab). Near metal, the field estimate breaks and the two <b>swap</b> — a classic Dixon failure you can see around the bright metal artifact."},
+ {title:"Diffusion — restricted water flags the infarct",
+  preset:"DWI b=1000", view:"adc", target:"viewPanel",
+  text:"Diffusion weighting crushes signal from water that moves freely, so CSF goes dark while the <b>acute infarct stays bright</b> — its cells have swollen and trapped the water. This ADC map quantifies it: dark means restricted diffusion. In stroke imaging, that combination is how a minutes-old infarct is spotted."},
+ {title:"MR fingerprinting — matching a signal fingerprint",
+  preset:"MR fingerprinting", view:"kspace", target:"mrfPanel",
+  text:"Instead of one contrast, fingerprinting runs a pseudo-random train of flips and TRs; every (T1, T2) pair produces a unique signal evolution. The measured curve is matched against a simulated dictionary to read <b>T1 and T2 at once</b>. Flip the <b>model select</b> in this panel between full EPG and the simple approximation to see what the exact coherence-pathway physics buys."},
+ {title:"CEST — saturation transfer, stronger at 3 T",
+  preset:"CEST amide", view:"kspace", target:"cestPanel",
+  text:"CEST saturates amide protons in mobile proteins at +3.5 ppm; chemical exchange carries that saturation into water, dimming it — the dip in this Z-spectrum. The model here solves the coupled <b>Bloch–McConnell</b> equations for water, amide, MT and NOE pools, so the asymmetry grows with field: about <b>2% at 1.5 T, 5.3% at 3 T</b> for this tumor. Try the B0 control, then flip the model select to the simple approximation."},
+ {title:"Multi-slice — a stack through the head",
+  preset:"3D slab", view:"kspace", target:"slicePanel",
+  text:"Real scans cover a volume. This 3D slab preset simulates a <b>stack of 16 slices</b>, each a full simulation with anatomy varying through-plane — structures shrink and drift toward the poles. <b>Scrub the slice slider</b> in this panel and watch the cross-section taper; the centre slice is the main image above."},
+ {title:"QSM — and now it's your turn",
+  preset:"QSM iron map", view:"qsm", target:"qsmPanel",
+  text:"Finally, quantitative susceptibility mapping turns phase into a map of magnetic susceptibility: <b>iron bright, calcification dark</b>, with streaks from the dipole cone where information is missing. That is the tour — next, try the <b>🎯 Protocol challenge</b> game above, where you must hit contrast, SNR and time targets by driving the console yourself."},
+];
+let tourIdx=-1;
+function tourClearHighlight(){
+  document.querySelectorAll(".tour-highlight").forEach(el=>el.classList.remove("tour-highlight"));
+}
+function tourShow(i){
+  tourIdx=Math.max(0,Math.min(TOUR_STEPS.length-1,i));
+  const step=TOUR_STEPS[tourIdx];
+  const setView=applyPreset(step.preset||null, step.params||null);
+  if(step.view) setView(step.view);
+  $("tourTitle").textContent=step.title;
+  $("tourText").innerHTML=step.text;
+  $("tourCount").textContent="Step "+(tourIdx+1)+" / "+TOUR_STEPS.length;
+  $("tourBack").disabled=tourIdx===0;
+  $("tourNext").textContent=tourIdx===TOUR_STEPS.length-1?"Finish ✓":"Next →";
+  $("tourCard").classList.add("show");
+  tourClearHighlight();
+  const target=step.target?$(step.target):null;
+  if(target){
+    target.classList.add("tour-highlight");
+    if(target.scrollIntoView) target.scrollIntoView({behavior:"smooth",block:"start"});
+  }
+}
+function tourExit(){
+  tourIdx=-1;
+  $("tourCard").classList.remove("show");
+  tourClearHighlight();
+}
+$("tourBtn").addEventListener("click",()=>tourShow(0));
+$("tourNext").addEventListener("click",()=>{
+  if(tourIdx>=TOUR_STEPS.length-1) tourExit(); else tourShow(tourIdx+1);
+});
+$("tourBack").addEventListener("click",()=>tourShow(tourIdx-1));
+$("tourExit").addEventListener("click",tourExit);
+document.addEventListener("keydown",ev=>{
+  if(tourIdx<0) return;
+  if(ev.key==="Escape") tourExit();
+  else if(ev.key==="ArrowRight"){ ev.preventDefault();
+    if(tourIdx>=TOUR_STEPS.length-1) tourExit(); else tourShow(tourIdx+1); }
+  else if(ev.key==="ArrowLeft"){ ev.preventDefault(); tourShow(tourIdx-1); }
+});
+
 applyStaticTips();
 
 buildControls();

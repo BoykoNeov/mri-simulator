@@ -1,4 +1,4 @@
-# MRI Simulator v0.8.0
+# MRI Simulator v0.9.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows

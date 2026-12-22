@@ -200,3 +200,11 @@
   0.64. Caveat: stack slices at 64 matrix regardless of main
   matrix; through-plane anatomy is a smooth deformation of the
   2D phantom, not a true 3D phantom.
+
+## v0.9.0 — Guided tour
+
+- D40. 12-step guided tour (UI only): each step applies a preset
+  or parameter set through the shared applyPreset path, scrolls
+  to and highlights the relevant panel. Steps: k-space centre/
+  edges, T1/T2, FLAIR, aliasing, SENSE, motion, Dixon swap, DWI,
+  MRF toggle, CEST B0, slice stack, QSM + game pointer.
