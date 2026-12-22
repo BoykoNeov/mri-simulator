@@ -175,3 +175,16 @@
   materially wrong in signal shape even though dictionary recovery
   looked similar. Dictionary matching is now complex (complex
   amplitude solved exactly); display shows -Im(F_0).
+
+## v0.7.0 — Bloch-McConnell CEST + toggle
+
+- D38. CEST Z-spectrum now Bloch-McConnell by default: steady state
+  of coupled Bloch equations for water + amide (+3.5 ppm) +
+  semisolid MT (T2 ~10 us) + NOE (-3.5 ppm) pools under CW
+  saturation B1=1.5 uT, 12x12 linear solve per offset, exchange
+  with detailed balance. MTRasym emerges: tumor 2.0% at 1.5T,
+  5.3% at 3T (WM 0.5/1.3%); no-exchange control MTRasym = 0.
+  Simple Lorentzian-sum model kept toggleable (cest_model,
+  default BM) per Boyko's fidelity-toggle directive. Measured
+  simple-vs-BM Z-spectrum RMS 0.43 (tumor, 1.5T): the simple
+  model badly underestimates direct+MT saturation depth.

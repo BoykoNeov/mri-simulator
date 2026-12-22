@@ -186,9 +186,114 @@ pub struct CestResult {
     pub z_min: f64,
 }
 
-/// Z-spectrum: direct water saturation + broad MT pool + amide (3.5 ppm,
+
+/// Bloch-McConnell Z-spectrum: steady state of the coupled Bloch
+/// equations for water + amide (+3.5 ppm) + semisolid MT (broad,
+/// T2 ~10 us) + NOE (-3.5 ppm) pools under CW saturation
+/// (B1 = 1.5 uT), solved as a 12x12 linear system per offset.
+/// Exchange obeys detailed balance (k_water->pool = k_pool->water
+/// * f_pool). MTRasym emerges from pool fractions and exchange
+/// rates, and grows with B0 as direct saturation recedes.
+/// `exchange_scale` = 0 disables exchange (validation: amide dip
+/// must vanish, leaving direct + MT saturation only via... MT also
+/// exchanges, so only direct water saturation remains).
+fn cest_bm_z(inp: &Input, exchange_scale: f64) -> Vec<f64> {
+    // (fraction, shift ppm, T1 s, T2 s, k pool->water /s)
+    let f_amide = match inp.probe {
+        6 => 0.0030, // tumor: elevated mobile protein/peptide
+        3 => 0.0015,
+        2 => 0.0012,
+        9 => 0.0008,
+        _ => 0.0006,
+    };
+    let f_mt = match inp.probe {
+        2 => 0.15, // WM semisolid fraction
+        3 => 0.08,
+        6 => 0.05,
+        _ => 0.04,
+    };
+    let pools: [(f64, f64, f64, f64, f64); 4] = [
+        (1.0, 0.0, 1.2, 0.080, 0.0),
+        (f_amide, 3.5, 1.0, 0.050, 40.0 * exchange_scale),
+        (f_mt, 0.0, 1.0, 1.0e-5, 30.0 * exchange_scale),
+        (0.001, -3.5, 1.0, 0.020, 15.0 * exchange_scale),
+    ];
+    let w1 = 2.0 * std::f64::consts::PI * 42.58 * 1.5; // rad/s, B1=1.5 uT
+    let mut out = Vec::with_capacity(128);
+    for i in 0..128 {
+        let off = -6.0 + 12.0 * i as f64 / 127.0;
+        let n = 12usize;
+        let mut a = vec![vec![0.0f64; n + 1]; n]; // augmented
+        for (pi, &(f, shift, t1, t2, kba)) in pools.iter().enumerate() {
+            let om = 2.0 * std::f64::consts::PI * 42.58 * inp.b0 * (off - shift);
+            let r = 3 * pi;
+            a[r][r] = -1.0 / t2; a[r][r + 1] = om;
+            a[r + 1][r] = -om; a[r + 1][r + 1] = -1.0 / t2; a[r + 1][r + 2] = w1;
+            a[r + 2][r + 1] = -w1; a[r + 2][r + 2] = -1.0 / t1;
+            a[r + 2][n] = -f / t1;
+            if pi > 0 {
+                let kab = kba * f; // water fraction = 1
+                for c in 0..3 {
+                    a[r + c][r + c] -= kba;
+                    a[r + c][c] += kab;
+                    a[c][r + c] += kba;
+                    a[c][c] -= kab;
+                }
+            }
+        }
+        // Gaussian elimination with partial pivoting
+        for col in 0..n {
+            let mut piv = col;
+            for row in col + 1..n {
+                if a[row][col].abs() > a[piv][col].abs() { piv = row; }
+            }
+            a.swap(col, piv);
+            let d = a[col][col];
+            for row in col + 1..n {
+                let factor = a[row][col] / d;
+                if factor != 0.0 {
+                    for k in col..=n {
+                        let v = a[col][k] * factor;
+                        a[row][k] -= v;
+                    }
+                }
+            }
+        }
+        let mut x = vec![0.0f64; n];
+        for row in (0..n).rev() {
+            let mut sum = a[row][n];
+            for k in row + 1..n { sum -= a[row][k] * x[k]; }
+            x[row] = sum / a[row][row];
+        }
+        out.push(x[2].clamp(-0.1, 1.1)); // water Mz (M0 = 1)
+    }
+    out
+}
+
+/// Validation helpers: MTRasym (%) with exchange disabled, and RMS
+/// difference between simple and Bloch-McConnell Z-spectra (tumor).
+pub fn cest_bm_mtrasym_no_exchange(inp: &Input) -> f64 {
+    let z = cest_bm_z(inp, 0.0);
+    let at = |ppm: f64| {
+        let idx = ((ppm + 6.0) / 12.0 * 127.0).round() as usize;
+        z[idx.min(127)]
+    };
+    100.0 * (at(-3.5) - at(3.5))
+}
+
+pub fn cest_simple_vs_bm_rms(inp: &Input) -> f64 {
+    let simple = cest_simple(inp);
+    let bm = cest_bm_z(inp, 1.0);
+    let sq: f64 = (0..128).map(|i| {
+        let d = simple.zspec[2 * i + 1] - bm[i];
+        d * d
+    }).sum();
+    (sq / 128.0).sqrt()
+}
+
+/// Simple Z-spectrum (toggleable): direct water saturation + broad MT pool + amide (3.5 ppm,
 /// elevated in tumor) + NOE (-3.5 ppm). MTRasym at 3.5 ppm.
-pub fn cest(inp: &Input) -> CestResult {
+fn cest_simple(inp: &Input) -> CestResult {
     let amide = match inp.probe {
         6 => 0.065, // tumor protein content
         9 => 0.020,
@@ -222,6 +327,33 @@ pub fn cest(inp: &Input) -> CestResult {
     CestResult {
         mtr_asym_pct: 100.0 * (z_at(-3.5) - z_at(3.5)),
         mt_ratio: mt_amp,
+        z_min,
+        zspec,
+    }
+}
+
+/// CEST dispatcher: cest_model 0 = simple Lorentzian sum,
+/// 1 = Bloch-McConnell multi-pool exchange (default).
+pub fn cest(inp: &Input) -> CestResult {
+    if inp.cest_model < 0.5 {
+        return cest_simple(inp);
+    }
+    let z = cest_bm_z(inp, 1.0);
+    let at = |ppm: f64| {
+        let idx = ((ppm + 6.0) / 12.0 * 127.0).round() as usize;
+        z[idx.min(127)]
+    };
+    let mut zspec = Vec::with_capacity(256);
+    let mut z_min = 1.0f64;
+    for i in 0..128 {
+        let off = -6.0 + 12.0 * i as f64 / 127.0;
+        z_min = z_min.min(z[i]);
+        zspec.push(off);
+        zspec.push(z[i]);
+    }
+    CestResult {
+        mtr_asym_pct: 100.0 * (at(-3.5) - at(3.5)),
+        mt_ratio: match inp.probe { 2 => 0.15, 3 => 0.08, 6 => 0.05, _ => 0.04 },
         z_min,
         zspec,
     }

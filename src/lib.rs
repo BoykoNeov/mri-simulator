@@ -100,6 +100,8 @@ pub struct Input {
     pub fus: f64,
     /// MRF model: 0 = simple coherent-pathway approx, 1 = full EPG
     pub mrf_model: f64,
+    /// CEST model: 0 = simple Lorentzian sum, 1 = Bloch-McConnell
+    pub cest_model: f64,
 }
 
 impl Default for Input {
@@ -117,7 +119,7 @@ impl Default for Input {
             map_mode: 0, tracts: 0.0, slice_mode: 0, slices: 1.0,
             gap_pct: 20.0, mrf: 0.0, mrs: 0.0, crossing: 0.0, perf: 0,
             fmri: 0.0, qsm: 0.0, cardiac_phase: -1.0, cest: 0.0, c13: 0.0,
-            fus: 0.0, mrf_model: 1.0,
+            fus: 0.0, mrf_model: 1.0, cest_model: 1.0,
         }
     }
 }
@@ -175,6 +177,7 @@ impl Input {
         self.c13 = self.c13.clamp(0.0, 1.0);
         self.fus = self.fus.clamp(0.0, 1.0);
         self.mrf_model = self.mrf_model.clamp(0.0, 1.0);
+        self.cest_model = self.cest_model.clamp(0.0, 1.0);
         self
     }
 }
@@ -1344,7 +1347,16 @@ pub fn validate() -> Vec<(&'static str, f64, f64, f64)> {
         a.push(("Cardiac EDV (ml)", card.stats4[5], 140.0, 40.0));
         let cest_t = simulate(&Input { cest: 1.0, probe: 6, ..base });
         let cest_w = simulate(&Input { cest: 1.0, probe: 2, ..base });
-        a.push(("CEST MTRasym tumor > WM (%)", cest_t.stats4[9] - cest_w.stats4[9], 2.5, 1.5));
+        a.push(("CEST MTRasym tumor > WM (%)", cest_t.stats4[9] - cest_w.stats4[9], 1.5, 1.5));
+        let cest_3t = simulate(&Input { cest: 1.0, probe: 6, b0: 3.0, ..base });
+        a.push(("CEST BM MTRasym tumor 3T (%)", cest_3t.stats4[9], 5.3, 2.0));
+        a.push(("CEST BM MTRasym grows with B0 (%)", cest_3t.stats4[9] - cest_t.stats4[9], 3.3, 2.0));
+        a.push(("CEST BM no-exchange MTRasym (%)",
+            advanced3::cest_bm_mtrasym_no_exchange(&Input { probe: 6, b0: 3.0, ..base }), 0.0, 0.5));
+        a.push(("CEST simple-vs-BM Z RMS",
+            advanced3::cest_simple_vs_bm_rms(&Input { probe: 6, ..base }), 0.43, 0.15));
+        let cest_simple = simulate(&Input { cest: 1.0, probe: 6, cest_model: 0.0, ..base });
+        a.push(("CEST simple-model MTRasym tumor (%)", cest_simple.stats4[9], 4.0, 3.0));
         let lf = simulate(&Input { b0: 0.55, ..base });
         a.push(("Low-field SNR rel 0.55T", lf.stats4[12], 0.367, 0.02));
         a.push(("Low-field time factor 0.55T", lf.stats4[13], 7.44, 0.5));

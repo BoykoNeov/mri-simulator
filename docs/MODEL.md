@@ -203,4 +203,9 @@ Anchor count is now 68 (`mri validate`).
 - **MRF full EPG** with toggleable simple model (D37); EPG validated
   against isochromat ensemble, RMS ~0.
 
-Anchor count is now 82 (`mri validate`).
+## v0.7 addition
+
+- **CEST Bloch-McConnell** multi-pool exchange, toggleable simple
+  model (D38); MTRasym B0-dependent, no-exchange control zero.
+
+Anchor count is now 87 (`mri validate`).

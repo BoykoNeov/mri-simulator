@@ -230,3 +230,18 @@ fn epg_matches_isochromat_ensemble_and_toggle_works() {
         assert!((r.stats3[0] / r.stats3[2] - 1.0).abs() < 0.12);
     }
 }
+
+#[test]
+fn cest_bloch_mcconnell_and_toggle() {
+    let base = Input { noise_pct: 0.0, matrix: 64, ..Default::default() };
+    let bm3 = simulate(&Input { cest: 1.0, probe: 6, b0: 3.0, ..base });
+    let bm15 = simulate(&Input { cest: 1.0, probe: 6, b0: 1.5, ..base });
+    assert!(bm3.stats4[9] > bm15.stats4[9] + 1.0);
+    assert!(advanced3_no_exchange_small());
+    let simple = simulate(&Input { cest: 1.0, probe: 6, cest_model: 0.0, ..base });
+    assert!(simple.stats4[9] > 1.0);
+}
+fn advanced3_no_exchange_small() -> bool {
+    mri::advanced3::cest_bm_mtrasym_no_exchange(
+        &Input { probe: 6, b0: 3.0, ..Default::default() }).abs() < 0.5
+}
