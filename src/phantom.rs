@@ -203,18 +203,18 @@ fn brain(x: f64, y: f64) -> Voxel {
         }
     }
     if v.tissue == T_WM {
-        // stylised tract orientation: corpus callosum left-right near
-        // midline, internal capsule / corona radiata vertical laterally,
-        // occipital fibres diagonal
-        v.fiber_angle_deg = if x.abs() < 0.24 && y.abs() < 0.35 {
-            0.0
-        } else if x.abs() > 0.30 && y.abs() < 0.45 {
-            90.0
-        } else if y > 0.35 {
-            45.0
-        } else {
-            25.0
+        // stylised tract orientation, mirror-symmetric and continuous:
+        // corpus callosum left-right at the midline, fanning into the
+        // forceps front and back, turning to front-back in the internal
+        // capsule / corona radiata laterally
+        let ramp = |v: f64, a: f64, b: f64| {
+            let t = ((v - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
         };
+        let lateral = ramp(x.abs(), 0.20, 0.36) * (1.0 - ramp(y.abs(), 0.35, 0.70));
+        let forceps = 40.0 * ramp(y.abs(), 0.20, 0.55) * ramp(x.abs(), 0.0, 0.20);
+        let mag = forceps * (1.0 - lateral) + 90.0 * lateral;
+        v.fiber_angle_deg = if x * y < 0.0 { -mag } else { mag };
     }
     v.df_ppm = df;
     v

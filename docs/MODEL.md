@@ -39,9 +39,10 @@ gamma/2pi = 42.577478518 MHz/T for 1H.
   textbook long-TR value 2773 ms. Fat (T1 280) nulls near 180-194 ms (STIR).
 - SPGR/GRE steady state: S = PD sin(a) (1-E1)/(1-cos(a) E1) exp(-TE/T2*),
   E1 = exp(-TR/T1). Maximum at the Ernst angle cos(a) = E1.
-- bSSFP (TR << T2, on resonance): S = PD sin(a) / (1 + r - (r-1) cos(a)),
-  r = T1/T2, peaking at (PD/2) sqrt(T2/T1). Off-resonance phase accrual
-  theta = 2pi df TR produces banding nulls at theta = pi.
+- bSSFP: the exact Freeman-Hill steady state for any T1, T2, TR, flip and
+  off-resonance, evaluated at TE. On resonance with TR << T2 it reduces to
+  PD sin(a) / (1 + r - (r-1) cos(a)), r = T1/T2. Bands at df = 1/(2 TR)
+  come out of the solution; fat is evaluated at its own offset.
 - DWI: S = S_SE exp(-b * ADC) (Stejskal-Tanner). ADC in 1e-3 mm2/s:
   CSF 3.0, WM 0.80, acute infarct 0.45 — at b=1000 the infarct keeps
   12.8x more signal than CSF.
@@ -72,13 +73,18 @@ gamma/2pi = 42.577478518 MHz/T for 1H.
 - Centric acquisition order (centre lines first) is the teaching mode:
   contrast is set by the centre of k-space, detail by the periphery.
 - Motion: per-line phase/amplitude errors plus periodic spikes.
-- Metal: dipole B0 perturbation around an implant -> phase accrual,
-  intra-voxel dephasing dropout, signal void at the implant.
+- Metal: B0 field of a magnetised sphere, 60 ppm (a/r)^3 (3cos^2 - 1).
+  It drives GRE phase and dephasing, and signal-conserving displacement
+  along the readout by df / (bandwidth per pixel). The spin echo refocuses
+  the dephasing but not the displacement.
 - B0 inhomogeneity map: smooth shim residual plus frontal-sinus and
   ear-canal susceptibility lobes; drives GRE phase, T2* shortening and
   bSSFP banding.
-- Noise: complex Gaussian in k-space, seeded (reproducible). Sigma
-  scaling is a documented proxy: SNR ~ B0 * voxel area * sqrt(NEX/BW).
+- Noise: complex Gaussian in k-space, seeded (reproducible).
+  SNR ~ B0 * voxel area * sqrt(measured lines * NEX / BW). At fixed FOV a
+  2x matrix therefore costs a factor 2^1.5.
+- Partial Fourier keeps the stated fraction of lines. With no other
+  acceleration the rest is rebuilt by POCS with a low-resolution phase.
 - FOV smaller than the object wraps anatomy periodically, as a scanner
   folds signal from outside the FOV.
 
@@ -101,19 +107,19 @@ Tissue values at 1.5 T are representative literature numbers
 
 SE/IR assume turbo spin echo with echo-train length 12; DWI assumes
 single-shot EPI (one TR per direction set); GRE/bSSFP/PC fill one
-k-space line per TR. SAR is a relative proxy ~ B0^2 * flip^2 / TR,
-not a safety calculation.
+k-space line per TR. Lines are the ones really measured, so partial
+Fourier and GRAPPA calibration lines count. SAR is a relative proxy
+~ B0^2 * sum(flip^2) / TR over the pulses, not a safety calculation.
 
 ## Deliberate simplifications (known biases)
 
-- Hard (instantaneous) RF pulses; no slice profile, no shaped-pulse
-  off-resonance behaviour, no magnetization transfer.
-- Single fat peak (real fat has multiple peaks; Dixon not modelled).
-- No parallel-imaging reconstruction: undersampling shows raw fold-over
-  (g-factor reported as sqrt(R) proxy only). No compressed sensing.
-- No eddy currents / EPI distortion for DWI; diffusion is isotropic
-  (no tensor/FA yet).
-- 2D single slice; through-plane flow only; no cardiac/respiratory
+- Hard (instantaneous) RF pulses in the images; the slice profile only
+  enters through crosstalk, and MT only through the CEST lab.
+- Single fat peak (real fat has several).
+- SENSE and GRAPPA use smooth analytic coils with no coil noise correlation.
+- No eddy currents. White-matter fibre directions are a stylised in-plane
+  field; there is no measured tensor acquisition.
+- 2D phantoms (stacks deform them); through-plane flow only; no cardiac/respiratory
   gating, no pulsatility.
 - Relaxation is mono-exponential per tissue (no multi-component T2,
   no exchange); T2* local model is a first-order gradient approximation.
@@ -123,7 +129,7 @@ not a safety calculation.
 
 ## Validation anchors
 
-`mri validate` checks 79 anchors in total (79/79 at v0.5.0); the original core set: Larmor frequency, chemical shift in
+`mri validate` checks 90 anchors in total; the original core set: Larmor frequency, chemical shift in
 Hz/px/ms, saturation recovery, inversion nulls (long-TR and finite-TR
 FLAIR), 90-degree pulse, T2 decay, spin-echo refocusing vs FID T2*
 decay, Ernst angle and Ernst/90 signal ratio, FFT roundtrip, Parseval,
@@ -149,7 +155,7 @@ bSSFP optimum signal, T1 field scaling. Rerun after any physics change.
   lambda = (1.68, 0.36, 0.36) x1e-3 mm2/s. Signal exp(-b g^T D g).
 - **EPI**: distortion shift = df * T_acq pixels along phase-encode
   (PE bandwidth/pixel = 1/T_acq, T_acq = N * echo spacing, spacing
-  from receiver bandwidth), T2* echo-train apodisation, Nyquist ghost
+  from receiver bandwidth), fat displaced along the same axis, T2* echo-train apodisation, Nyquist ghost
   tan(phi/2) for alternating-line phase error phi = 0.22 rad.
 - **Dixon**: two-point in/opposed-phase separation with shim-only
   field-map estimate; exact when the field map is exact (anchor),
@@ -213,3 +219,27 @@ Anchor count is now 68 (`mri validate`).
 - **Multi-slice volume** stack with through-plane anatomy (D39).
 
 Anchor count is now 90 (`mri validate`).
+
+## v0.10 revision
+
+Corrections found by checking the model against independent solutions
+(`tests/science.rs`: naive DFT, brute-force pulse-by-pulse bSSFP and
+spoiled GRE, mask densities, noise propagation, conservation of signal):
+
+- bSSFP exact, metal field physical, partial Fourier fraction and
+  recovery, noise law, SAR sum over pulses, measured-line scan time and
+  EPI fat shift as described above.
+- Spiral at R=1 is critically sampled (it was about 6x oversampled, so
+  undersampling had no visible effect). SENSE image noise is g*sqrt(R).
+- Phase contrast reports velocity phase only: the static phase cancels in
+  the two-polarity subtraction.
+- IR: TI is limited to what fits in TR. Gadolinium also shortens T2/T2*
+  (r2 = 5.5 L/mmol/s).
+- MRS linewidth widens with poorer shim; the lactate doublet is split by
+  J = 7 Hz at every field; peak area is independent of linewidth.
+- fMRI: every gray-matter voxel has its own AR(1) time series and t-test,
+  so false positives and lost activation are real statistics.
+- Cardiac: wall area is conserved, tags follow the exact incompressible
+  motion, strain is the mid-wall value (about -25% at EF 62%).
+- QSM iron and calcification sources exist in the brain phantom only.
+- White-matter fibre orientation is continuous and left-right symmetric.

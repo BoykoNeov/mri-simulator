@@ -4,7 +4,7 @@
 //! simulated through the acquisition/reconstruction chain, not painted on.
 
 use crate::fft::{self, C};
-use crate::{Input, Props, SEQ_DWI};
+use crate::{Input, Props};
 
 /// Deterministic RNG (xorshift64*) so noise is reproducible run to run.
 pub struct Rng(pub u64);
@@ -60,33 +60,42 @@ pub fn directional_adc(mean_adc: f64, fa: f64, grad_deg: f64, fiber_deg: f64) ->
 
 // ------------------------------------------------------- trajectories ----
 
-fn sample_bilinear(k: &[C], n: usize, kx: f64, ky: f64) -> C {
-    // k is fftshifted; kx,ky in cycles/FOV, DC at (n/2,n/2)
-    let fx = kx + n as f64 / 2.0;
-    let fy = ky + n as f64 / 2.0;
-    let x0 = fx.floor() as i64;
-    let y0 = fy.floor() as i64;
-    let dx = fx - x0 as f64;
-    let dy = fy - y0 as f64;
-    let mut sum = C::default();
-    for (ox, wx) in [(0i64, 1.0 - dx), (1, dx)] {
-        for (oy, wy) in [(0i64, 1.0 - dy), (1, dy)] {
-            let ix = x0 + ox;
-            let iy = y0 + oy;
-            if ix >= 0 && ix < n as i64 && iy >= 0 && iy < n as i64 {
-                sum = sum + k[iy as usize * n + ix as usize] * (wx * wy);
-            }
-        }
-    }
-    sum
+/// One trajectory sample: measured value, density weight and its bilinear
+/// stencil (top-left grid index + 4 weights), computed once per scan.
+struct Sample {
+    val: C,
+    w: f64,
+    idx: usize,
+    b: [f64; 4],
 }
 
-struct Sample {
-    kx: f64,
-    ky: f64,
-    val: C,
-    /// density-compensation weight
-    w: f64,
+impl Sample {
+    fn new(kx: f64, ky: f64, w: f64, n: usize) -> Self {
+        let c = n as f64 / 2.0;
+        // positions on the outermost half sample are clamped to the grid
+        let fx = (kx + c).clamp(0.0, n as f64 - 1.0);
+        let fy = (ky + c).clamp(0.0, n as f64 - 1.0);
+        let x0 = (fx as usize).min(n - 2);
+        let y0 = (fy as usize).min(n - 2);
+        let (dx, dy) = (fx - x0 as f64, fy - y0 as f64);
+        Sample {
+            val: C::default(),
+            w,
+            idx: y0 * n + x0,
+            b: [(1.0 - dx) * (1.0 - dy), dx * (1.0 - dy), (1.0 - dx) * dy, dx * dy],
+        }
+    }
+    fn read(&self, k: &[C], n: usize) -> C {
+        let (i, b) = (self.idx, &self.b);
+        k[i] * b[0] + k[i + 1] * b[1] + k[i + n] * b[2] + k[i + n + 1] * b[3]
+    }
+    fn splat(&self, k: &mut [C], n: usize, v: C) {
+        let (i, b) = (self.idx, &self.b);
+        k[i] = k[i] + v * b[0];
+        k[i + 1] = k[i + 1] + v * b[1];
+        k[i + n] = k[i + n] + v * b[2];
+        k[i + n + 1] = k[i + n + 1] + v * b[3];
+    }
 }
 
 /// Generate trajectory sample positions (kx, ky, density weight, shot id).
@@ -114,10 +123,15 @@ fn trajectory_points(n: usize, traj: usize, r_und: f64, acq: f64, kkeep: f64) ->
         (pts, spokes)
     } else {
         // spiral interleaves
-        let interleaves_full = (32.0 / r_und).round().max(2.0) as usize;
+        let interleaves_full_r1 = 32.0f64;
+        let interleaves_full = (interleaves_full_r1 / r_und).round().max(2.0) as usize;
         let interleaves = ((interleaves_full as f64 * acq).round() as usize).max(1);
-        let turns = n as f64 / 10.0;
-        let per = n * 6;
+        // Critically sampled at R = 1: interleaves x turns = kmax, so the
+        // radial gap between neighbouring arms is one k-space sample and
+        // any R > 1 genuinely undersamples.
+        let turns = n as f64 / 2.0 / interleaves_full_r1;
+        // <= 1 sample apart along the arm even at its fast outer edge
+        let per = (std::f64::consts::PI * n as f64 * turns * 1.1).ceil() as usize;
         for s in 0..interleaves {
             let offset = 2.0 * std::f64::consts::PI * s as f64 / interleaves_full as f64;
             for i in 0..per {
@@ -132,37 +146,7 @@ fn trajectory_points(n: usize, traj: usize, r_und: f64, acq: f64, kkeep: f64) ->
     }
 }
 
-/// Grid weighted samples onto the Cartesian grid (triangular kernel),
-/// inverse FFT, and calibrate scale against a constant-image prescan so
-/// mean brightness is preserved exactly.
-fn grid_and_recon(samples: &[Sample], n: usize) -> (Vec<C>, Vec<C>) {
-    let mut grid = vec![C::default(); n * n];
-    for s in samples {
-        let fx = s.kx + n as f64 / 2.0;
-        let fy = s.ky + n as f64 / 2.0;
-        let x0 = fx.floor() as i64;
-        let y0 = fy.floor() as i64;
-        for ox in -1..=1i64 {
-            for oy in -1..=1i64 {
-                let ix = x0 + ox;
-                let iy = y0 + oy;
-                if ix < 0 || ix >= n as i64 || iy < 0 || iy >= n as i64 {
-                    continue;
-                }
-                let wx = (1.0 - (fx - ix as f64).abs()).max(0.0);
-                let wy = (1.0 - (fy - iy as f64).abs()).max(0.0);
-                if wx * wy > 0.0 {
-                    let idx = iy as usize * n + ix as usize;
-                    grid[idx] = grid[idx] + s.val * (s.w * wx * wy);
-                }
-            }
-        }
-    }
-    let recon = fft::kspace_to_image(&grid, n);
-    (recon, grid)
-}
-
-/// Radial/spiral acquisition + gridding reconstruction.
+/// Radial/spiral acquisition + iterative (CG) reconstruction.
 /// Returns (recon image, gridded k-space for display, shot count).
 pub fn trajectory_recon(
     kspace: &[C],
@@ -175,7 +159,8 @@ pub fn trajectory_recon(
     let samples: Vec<Sample> = pts
         .iter()
         .map(|&(kx, ky, w, shot)| {
-            let mut val = sample_bilinear(kspace, n, kx, ky);
+            let mut sample = Sample::new(kx, ky, w, n);
+            let mut val = sample.read(kspace, n);
             if inp.motion > 0.0 {
                 // per-shot phase error: radial/spiral spread it as streaks /
                 // blur rather than coherent ghosts
@@ -185,10 +170,10 @@ pub fn trajectory_recon(
             if sigma_k > 0.0 {
                 val = val + C::new(rng.gaussian() * sigma_k, rng.gaussian() * sigma_k);
             }
-            Sample { kx, ky, val, w }
+            sample.val = val;
+            sample
         })
         .collect();
-    let (_, grid) = grid_and_recon(&samples, n);
     // Iterative CG reconstruction on the density-weighted normal
     // equations (A^H W A + lambda I) x = A^H W b, where A = bilinear
     // k-space sampling of FFT(x) and A^H its exact adjoint (bilinear
@@ -196,51 +181,22 @@ pub fn trajectory_recon(
     // the old gridding + prescan calibration, whose DC overweighting
     // (every spoke through k=0) produced a pedestal and crushed
     // contrast while preserving the mean.
-    let splat = |vals: &[C]| -> Vec<C> {
+    let density_grid = |vals: &mut dyn Iterator<Item = C>| -> Vec<C> {
         let mut g = vec![C::default(); n * n];
-        for (s, &v) in samples.iter().zip(vals) {
-            let fx = s.kx + n as f64 / 2.0;
-            let fy = s.ky + n as f64 / 2.0;
-            let x0 = fx.floor() as i64;
-            let y0 = fy.floor() as i64;
-            let dx = fx - x0 as f64;
-            let dy = fy - y0 as f64;
-            for (ox, wx) in [(0i64, 1.0 - dx), (1, dx)] {
-                for (oy, wy) in [(0i64, 1.0 - dy), (1, dy)] {
-                    let ix = x0 + ox;
-                    let iy = y0 + oy;
-                    if ix >= 0 && ix < n as i64 && iy >= 0 && iy < n as i64 {
-                        let idx = iy as usize * n + ix as usize;
-                        g[idx] = g[idx] + v * (wx * wy);
-                    }
-                }
-            }
+        for (s, v) in samples.iter().zip(vals) {
+            s.splat(&mut g, n, v * s.w);
         }
         g
     };
-    let apply_a = |x: &[C]| -> Vec<C> {
-        let k = fft::image_to_kspace(x, n);
-        samples
-            .iter()
-            .map(|s| sample_bilinear(&k, n, s.kx, s.ky))
-            .collect()
-    };
-    let apply_ahw = |vals: &[C]| -> Vec<C> {
-        let weighted: Vec<C> = samples
-            .iter()
-            .zip(vals)
-            .map(|(s, &v)| v * s.w)
-            .collect();
-        fft::kspace_to_image(&splat(&weighted), n)
-    };
-    let b_vals: Vec<C> = samples.iter().map(|s| s.val).collect();
-    let rhs = apply_ahw(&b_vals);
+    let grid = density_grid(&mut samples.iter().map(|s| s.val)); // also shown as k-space
+    let rhs = fft::kspace_to_image(&grid, n);
     // Tikhonov level relative to the normal-operator scale
     let w_sum: f64 = samples.iter().map(|s| s.w).sum();
     let lambda = 0.001 * w_sum / (n * n) as f64;
     let apply_n = |x: &[C]| -> Vec<C> {
-        let ax = apply_a(x);
-        let mut y = apply_ahw(&ax);
+        let k = fft::image_to_kspace(x, n);
+        let g = density_grid(&mut samples.iter().map(|s| s.read(&k, n)));
+        let mut y = fft::kspace_to_image(&g, n);
         for (yi, &xi) in y.iter_mut().zip(x) {
             *yi = *yi + xi * lambda;
         }
@@ -367,6 +323,35 @@ fn invert_complex(a: &[Vec<C>]) -> Vec<Vec<C>> {
     aug.iter().map(|row| row[m..].to_vec()).collect()
 }
 
+/// Gauss-Jordan inverse of a Hermitian positive-definite r x r block
+/// (r <= 4). Diagonal pivots are safe for HPD matrices.
+fn invert_small(a: &[[C; 4]; 4], r: usize) -> [[C; 4]; 4] {
+    let mut m = *a;
+    let mut inv = [[C::default(); 4]; 4];
+    for (i, row) in inv.iter_mut().enumerate() {
+        row[i] = C::new(1.0, 0.0);
+    }
+    for col in 0..r {
+        let d = m[col][col];
+        let inv_d = d.conj() * (1.0 / (d.re * d.re + d.im * d.im).max(1e-30));
+        for j in 0..r {
+            m[col][j] = m[col][j] * inv_d;
+            inv[col][j] = inv[col][j] * inv_d;
+        }
+        for row in 0..r {
+            if row != col {
+                let f = m[row][col];
+                for j in 0..r {
+                    let (a, b) = (m[col][j] * f, inv[col][j] * f);
+                    m[row][j] = m[row][j] - a;
+                    inv[row][j] = inv[row][j] - b;
+                }
+            }
+        }
+    }
+    inv
+}
+
 /// SENSE reconstruction: simulate 8-coil acquisition with R-fold line
 /// undersampling (plus motion/noise per coil), then unfold aliased pixel
 /// groups by least squares. Returns (recon, coil-0 acquired k-space,
@@ -386,6 +371,9 @@ pub fn sense_recon(
         n2 *= 2;
     }
     let off = (n2 - n) / 2;
+    // the padded grid measures n2/n more lines and samples than the real
+    // protocol would; scale the noise so SNR loss is exactly sqrt(R) * g
+    let sigma_k = sigma_k * n2 as f64 / n as f64;
     let mut padded = vec![C::default(); n2 * n2];
     for iy in 0..n {
         for ix in 0..n {
@@ -402,8 +390,7 @@ pub fn sense_recon(
         let mut rng = Rng(0xB529_7A4D_3F21_9C85 ^ (c as u64).wrapping_mul(0x9E37_79B9));
         for iy in 0..n2 {
             let ky = iy as i64 - n2 as i64 / 2;
-            let keep = ky.rem_euclid(r as i64) == 0
-                && (ky as f64) >= -(inp.partial_fourier * n2 as f64 / 2.0);
+            let keep = ky.rem_euclid(r as i64) == 0;
             let mphase = if inp.motion > 0.0 {
                 inp.motion * 1.4 * (2.0 * std::f64::consts::PI * 3.0 * iy as f64 / n2 as f64 + 1.0).sin()
             } else {
@@ -435,49 +422,45 @@ pub fn sense_recon(
     let mut recon2 = vec![C::default(); n2 * n2];
     let (mut g_sum, mut g_count) = (0.0, 0usize);
     let step = n2 / r;
+    // R <= 4 and 8 coils: fixed-size stack arrays, no per-pixel allocation
+    let mut s_mat = [[C::default(); 4]; 8];
     for y0 in 0..step {
         for x in 0..n2 {
-            let mut s_mat: Vec<Vec<C>> = vec![vec![C::default(); r]; coils];
-            let mut a_vec: Vec<C> = vec![C::default(); coils];
-            for c in 0..coils {
-                a_vec[c] = aliased[c][y0 * n2 + x];
-                for k in 0..r {
-                    s_mat[c][k] = sens[c][(y0 + k * step) * n2 + x];
+            for (c, row) in s_mat.iter_mut().enumerate() {
+                for (k, v) in row.iter_mut().enumerate().take(r) {
+                    *v = sens[c][(y0 + k * step) * n2 + x];
                 }
             }
-            let mut m_mat = vec![vec![C::default(); r]; r];
-            let mut b_vec = vec![C::default(); r];
+            let mut m_mat = [[C::default(); 4]; 4];
+            let mut b_vec = [C::default(); 4];
             for i in 0..r {
-                for j in 0..r {
+                for j in i..r {
                     let mut sum = C::default();
-                    for c in 0..coils {
-                        sum = sum + s_mat[c][i].conj() * s_mat[c][j];
+                    for row in &s_mat {
+                        sum = sum + row[i].conj() * row[j];
                     }
                     m_mat[i][j] = sum;
+                    m_mat[j][i] = sum.conj();
                 }
                 m_mat[i][i] = m_mat[i][i] + C::new(1e-5, 0.0);
-                let mut sum = C::default();
-                for c in 0..coils {
-                    sum = sum + s_mat[c][i].conj() * a_vec[c];
+                for (c, row) in s_mat.iter().enumerate() {
+                    b_vec[i] = b_vec[i] + row[i].conj() * aliased[c][y0 * n2 + x];
                 }
-                b_vec[i] = sum;
             }
-            let m_inv = invert_complex(&m_mat);
+            let m_inv = invert_small(&m_mat, r);
             for k in 0..r {
                 let mut val = C::default();
                 for j in 0..r {
                     val = val + m_inv[k][j] * b_vec[j];
                 }
-                let idx2 = (y0 + k * step) * n2 + x;
-                recon2[idx2] = val;
+                recon2[(y0 + k * step) * n2 + x] = val;
                 // g-factor over object voxels only
                 let oy = (y0 + k * step) as i64 - off as i64;
                 let ox = x as i64 - off as i64;
                 if oy >= 0 && oy < n as i64 && ox >= 0 && ox < n as i64
                     && tissue_map[oy as usize * n + ox as usize] > 0.5
                 {
-                    let g = (m_inv[k][k].re.max(0.0) * m_mat[k][k].re.max(0.0)).sqrt();
-                    g_sum += g;
+                    g_sum += (m_inv[k][k].re.max(0.0) * m_mat[k][k].re.max(0.0)).sqrt();
                     g_count += 1;
                 }
             }
@@ -551,23 +534,86 @@ pub fn dixon_separate(
 
 /// EPI geometric distortion: off-resonance shifts signal along the
 /// phase-encode direction by df * T_acq pixels (PE bandwidth per pixel
-/// is 1/T_acq). Bilinear warp with wrap.
+/// is 1/T_acq).
 pub fn epi_warp(img: &[C], n: usize, df_hz: &[f64], esp_ms: f64) -> Vec<C> {
     let t_acq_s = n as f64 * esp_ms / 1000.0;
+    let shift: Vec<f64> = df_hz.iter().map(|df| df * t_acq_s).collect();
+    distort(img, n, &shift, true)
+}
+
+/// Signal-conserving 1-D distortion along y (`along_y`) or x. Each source
+/// voxel occupies the interval between its displaced edges and spreads its
+/// signal over it, so stretched regions dim and compressed regions pile up,
+/// as in a real frequency-encoded image. Signal leaving the FOV is lost
+/// along the readout and wraps along phase-encode.
+pub fn distort(img: &[C], n: usize, shift_px: &[f64], along_y: bool) -> Vec<C> {
     let mut out = vec![C::default(); n * n];
-    for iy in 0..n {
-        for ix in 0..n {
-            let idx = iy * n + ix;
-            let dy = df_hz[idx] * t_acq_s; // pixels
-            let src_y = iy as f64 - dy;
-            let y0 = src_y.floor();
-            let frac = src_y - y0;
-            let ya = (y0 as i64).rem_euclid(n as i64) as usize;
-            let yb = (y0 as i64 + 1).rem_euclid(n as i64) as usize;
-            out[idx] = img[ya * n + ix] * (1.0 - frac) + img[yb * n + ix] * frac;
+    let at = |line: usize, i: usize| if along_y { i * n + line } else { line * n + i };
+    let limit = n as f64;
+    for line in 0..n {
+        let edge = |i: usize| -> f64 {
+            // displaced position of the edge between voxels i-1 and i
+            let a = shift_px[at(line, i.saturating_sub(1))];
+            let b = shift_px[at(line, i.min(n - 1))];
+            i as f64 + (0.5 * (a + b)).clamp(-limit, limit)
+        };
+        let mut left = edge(0);
+        for i in 0..n {
+            let right = edge(i + 1);
+            let v = img[at(line, i)];
+            let (lo, hi) = (left.min(right), left.max(right));
+            left = right;
+            if v.re == 0.0 && v.im == 0.0 {
+                continue;
+            }
+            let width = (hi - lo).max(1e-6);
+            let mut b = lo.floor();
+            while b < lo + width {
+                let overlap = (lo + width).min(b + 1.0) - lo.max(b);
+                let bin = b as i64;
+                let inside = (0..n as i64).contains(&bin);
+                if overlap > 0.0 && (inside || along_y) {
+                    let idx = at(line, bin.rem_euclid(n as i64) as usize);
+                    out[idx] = out[idx] + v * (overlap / width);
+                }
+                b += 1.0;
+            }
         }
     }
     out
+}
+
+/// Partial-Fourier reconstruction by projection onto convex sets: the
+/// image phase is estimated from the symmetric centre of k-space, then
+/// magnitude + that phase and the measured lines are enforced in turn.
+/// This is how conjugate symmetry fills the lines below `first_ky`.
+pub fn pocs_recon(acquired: &[C], n: usize, first_ky: f64) -> Vec<C> {
+    let half = -first_ky;
+    let mut centre = acquired.to_vec();
+    for iy in 0..n {
+        let ky = (iy as f64 - n as f64 / 2.0).abs();
+        let w = if ky < half.max(1.0) {
+            (std::f64::consts::FRAC_PI_2 * ky / half.max(1.0)).cos().powi(2)
+        } else {
+            0.0
+        };
+        for v in &mut centre[iy * n..(iy + 1) * n] {
+            *v = *v * w;
+        }
+    }
+    let phase: Vec<C> = fft::kspace_to_image(&centre, n)
+        .iter()
+        .map(|c| C::polar(1.0, c.arg()))
+        .collect();
+    let first_row = (first_ky + n as f64 / 2.0).ceil().max(0.0) as usize;
+    let mut x = fft::kspace_to_image(acquired, n);
+    for _ in 0..10 {
+        let model: Vec<C> = x.iter().zip(&phase).map(|(v, p)| *p * v.abs()).collect();
+        let mut k = fft::image_to_kspace(&model, n);
+        k[first_row * n..].copy_from_slice(&acquired[first_row * n..]);
+        x = fft::kspace_to_image(&k, n);
+    }
+    x
 }
 
 /// Nyquist ghost amplitude ratio for alternating-line phase error phi:
@@ -628,7 +674,9 @@ pub fn fit_relaxometry(
         .map(|&x| {
             let clean = amp_true * model(x, true_val);
             if sigma > 0.0 {
-                (clean + rng.gaussian() * sigma).max(0.0)
+                // magnitude of a complex measurement: Rician, so the noise
+                // floor biases late echoes / high b as it does in practice
+                (clean + rng.gaussian() * sigma).hypot(rng.gaussian() * sigma)
             } else {
                 clean
             }
@@ -689,7 +737,6 @@ pub fn fit_relaxometry(
         .map(|(&x, &m)| (x, m, amp * model(x, fitted)))
         .collect();
     let err_pct = 100.0 * (fitted - true_val).abs() / true_val.max(1e-9);
-    let _ = SEQ_DWI;
     (fitted, true_val, err_pct, points)
 }
 
@@ -701,13 +748,13 @@ pub fn fit_relaxometry(
 /// region (sources: all coils x 5 kx offsets x the two nearest acquired
 /// ky lines), then missing lines are synthesised in k-space and coils
 /// combined with sensitivity weights. Returns (recon, coil-0 acquired
-/// k-space, kernel calibration relative error %).
+/// k-space, kernel calibration relative error %, lines measured incl. ACS).
 pub fn grappa_recon(
     clean_image: &[C],
     n: usize,
     inp: &Input,
     sigma_k: f64,
-) -> (Vec<C>, Vec<C>, f64) {
+) -> (Vec<C>, Vec<C>, f64, usize) {
     let r = (inp.undersample.round() as i64).clamp(2, 4);
     let sens = coil_sensitivities(n);
     let coils = sens.len();
@@ -768,25 +815,36 @@ pub fn grappa_recon(
             continue;
         }
         // build source matrix A (rows x n_src) once per offset class
-        let src_val = |coil_k: &[Vec<C>], ky_t: i64, kx_i: i64, s: usize| -> C {
-            let per_coil = kx_off.len() * 2;
-            let c = s / per_coil;
-            let rem = s % per_coil;
-            let row_sel = rem / kx_off.len();
-            let dky = if row_sel == 0 { -a } else { r - a };
-            let dkx = kx_off[rem % kx_off.len()];
-            coil_k[c][wrap(ky_t + dky + n as i64 / 2) * n + wrap(kx_i + dkx)]
-        };
-        // normal equations M = A^H A + lambda I (shared across target coils)
-        let mut m_mat = vec![vec![C::default(); n_src]; n_src];
-        for &(ky_t, kx_i) in &rows {
-            let avec: Vec<C> = (0..n_src).map(|s| src_val(&coil_k, ky_t, kx_i, s)).collect();
-            for i in 0..n_src {
-                if avec[i].abs() == 0.0 {
-                    continue;
+        // gather the 80 source samples of one target into `v`
+        let gather = |ky_t: i64, kx_i: i64, v: &mut [C]| {
+            let mut s = 0;
+            for k in &coil_k {
+                for dky in [-a, r - a] {
+                    let row = wrap(ky_t + dky + n as i64 / 2) * n;
+                    for dkx in kx_off {
+                        v[s] = k[row + wrap(kx_i + dkx)];
+                        s += 1;
+                    }
                 }
-                for j in i..n_src {
-                    m_mat[i][j] = m_mat[i][j] + avec[i].conj() * avec[j];
+            }
+        };
+        // normal equations M = A^H A + lambda I (shared across target
+        // coils) and right-hand sides A^H b, accumulated in one pass
+        let mut m_mat = vec![vec![C::default(); n_src]; n_src];
+        let mut b_mat = vec![vec![C::default(); n_src]; coils];
+        let mut sources = vec![C::default(); rows.len() * n_src];
+        for (&(ky_t, kx_i), avec) in rows.iter().zip(sources.chunks_exact_mut(n_src)) {
+            gather(ky_t, kx_i, avec);
+            for i in 0..n_src {
+                let ai = avec[i].conj();
+                for (m, &aj) in m_mat[i][i..].iter_mut().zip(&avec[i..]) {
+                    *m = *m + ai * aj;
+                }
+            }
+            let idx = wrap(ky_t + n as i64 / 2) * n + kx_i as usize;
+            for (b, k) in b_mat.iter_mut().zip(&coil_k) {
+                for (bi, ai) in b.iter_mut().zip(avec.iter()) {
+                    *bi = *bi + ai.conj() * k[idx];
                 }
             }
         }
@@ -801,50 +859,35 @@ pub fn grappa_recon(
             m_mat[i][i] = m_mat[i][i] + C::new(lambda, 0.0);
         }
         let m_inv = invert_complex(&m_mat);
-        // per target coil: weights w = M^-1 A^H b, then synthesise missing
+        let apply = |w: &[C], v: &[C]| -> C {
+            w.iter().zip(v).fold(C::default(), |s, (&w, &v)| s + w * v)
+        };
+        // per target coil: weights w = M^-1 A^H b + calibration residual
+        let mut weights: Vec<Vec<C>> = Vec::with_capacity(coils);
         for c in 0..coils {
-            let mut b_vec = vec![C::default(); n_src];
-            for &(ky_t, kx_i) in &rows {
-                let target = coil_k[c][wrap(ky_t + n as i64 / 2) * n + kx_i as usize];
-                for s in 0..n_src {
-                    b_vec[s] = b_vec[s] + src_val(&coil_k, ky_t, kx_i, s).conj() * target;
-                }
-            }
-            let w: Vec<C> = (0..n_src)
-                .map(|i| {
-                    let mut sum = C::default();
-                    for j in 0..n_src {
-                        sum = sum + m_inv[i][j] * b_vec[j];
-                    }
-                    sum
-                })
-                .collect();
-            // calibration residual on ACS targets
+            let w: Vec<C> = m_inv.iter().map(|row| apply(row, &b_mat[c])).collect();
             let (mut err_e, mut true_e) = (0.0, 0.0);
-            for &(ky_t, kx_i) in &rows {
-                let mut pred = C::default();
-                for s in 0..n_src {
-                    pred = pred + w[s] * src_val(&coil_k, ky_t, kx_i, s);
-                }
+            for (&(ky_t, kx_i), avec) in rows.iter().zip(sources.chunks_exact(n_src)) {
                 let target = coil_k[c][wrap(ky_t + n as i64 / 2) * n + kx_i as usize];
-                err_e += (pred - target).abs().powi(2);
+                err_e += (apply(&w, avec) - target).abs().powi(2);
                 true_e += target.abs().powi(2);
             }
             if true_e > 0.0 {
                 kernel_err = kernel_err.max(100.0 * (err_e / true_e).sqrt());
             }
-            // synthesise all missing lines of this offset class
-            for iy in 0..n {
-                let ky = iy as i64 - n as i64 / 2;
-                if ky.rem_euclid(r) != a || acquired_mask[iy] {
-                    continue;
-                }
-                for ix in 0..n {
-                    let mut pred = C::default();
-                    for s in 0..n_src {
-                        pred = pred + w[s] * src_val(&coil_k, ky, ix as i64, s);
-                    }
-                    filled[c][iy * n + ix] = pred;
+            weights.push(w);
+        }
+        // synthesise all missing lines of this offset class
+        let mut v = vec![C::default(); n_src];
+        for iy in 0..n {
+            let ky = iy as i64 - n as i64 / 2;
+            if ky.rem_euclid(r) != a || acquired_mask[iy] {
+                continue;
+            }
+            for ix in 0..n {
+                gather(ky, ix as i64, &mut v);
+                for (f, w) in filled.iter_mut().zip(&weights) {
+                    f[iy * n + ix] = apply(w, &v);
                 }
             }
         }
@@ -864,7 +907,8 @@ pub fn grappa_recon(
             recon[i] = recon[i] * (1.0 / denom[i]);
         }
     }
-    (recon, coil0_acquired, kernel_err)
+    let lines = acquired_mask.iter().filter(|&&m| m).count();
+    (recon, coil0_acquired, kernel_err, lines)
 }
 
 // ------------------------------------------- compressed sensing ----------
@@ -919,6 +963,61 @@ fn haar2d(img: &mut [C], n: usize, inverse: bool) {
     }
 }
 
+/// Variable-density random sampling mask: the centre disk is always kept
+/// and the keep probability falls as 1/(1+(kr/k0)^2). The density is
+/// scaled by bisection so the expected sampled fraction is exactly 1/R.
+pub fn variable_density_mask(n: usize, r_acc: f64, rng: &mut Rng) -> Vec<bool> {
+    let k0 = n as f64 * 0.10;
+    let shape: Vec<f64> = (0..n * n)
+        .map(|i| {
+            let kr = ((i % n) as f64 - n as f64 / 2.0).hypot((i / n) as f64 - n as f64 / 2.0);
+            if kr < n as f64 * 0.06 {
+                f64::INFINITY
+            } else {
+                1.0 / (1.0 + (kr / k0).powi(2))
+            }
+        })
+        .collect();
+    let target = (n * n) as f64 / r_acc.max(1.0);
+    let (mut lo, mut hi) = (0.0f64, 1e4f64);
+    for _ in 0..60 {
+        let mid = 0.5 * (lo + hi);
+        let kept: f64 = shape.iter().map(|s| (s * mid).min(1.0)).sum();
+        if kept < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    shape.iter().map(|s| rng.uniform() < s * hi).collect()
+}
+
+/// Measure the masked samples, with the same per-line motion phase and
+/// complex k-space noise as the other Cartesian acquisitions.
+pub fn acquire_masked(
+    kspace: &[C],
+    mask: &[bool],
+    n: usize,
+    motion: f64,
+    sigma_k: f64,
+    rng: &mut Rng,
+) -> Vec<C> {
+    let mut acquired = vec![C::default(); n * n];
+    for idx in 0..n * n {
+        if !mask[idx] {
+            continue;
+        }
+        let t = (idx / n) as f64 / n as f64;
+        let ph = motion * 1.4 * (2.0 * std::f64::consts::PI * 3.0 * t + 1.0).sin();
+        acquired[idx] = kspace[idx] * C::polar(1.0, ph);
+        if sigma_k > 0.0 {
+            acquired[idx] = acquired[idx]
+                + C::new(rng.gaussian() * sigma_k, rng.gaussian() * sigma_k);
+        }
+    }
+    acquired
+}
+
 /// Compressed sensing: variable-density random k-space sampling (centre
 /// fully sampled, density falling with |k|) at acceleration R, FISTA
 /// reconstruction with Haar-wavelet soft-thresholding and exact data
@@ -932,39 +1031,8 @@ pub fn cs_recon(
 ) -> (Vec<C>, Vec<C>, usize, f64) {
     let r_acc = inp.undersample.max(1.0);
     let mut rng = Rng(0xC51D_9A77_30BE_62F4);
-    // variable-density mask: keep prob ~ min(1, c / (1+(kr/k0)^2)) scaled
-    // so the mean keep fraction is ~1/R; centre disk always kept
-    let mut mask = vec![false; n * n];
-    let mut acquired = vec![C::default(); n * n];
-    let k0 = n as f64 * 0.10;
-    // normalisation: average of 1/(1+(kr/k0)^2) over grid ~ (k0^2/n^2)*ln(...)
-    let base = (2.2 / r_acc).min(1.0);
-    for iy in 0..n {
-        for ix in 0..n {
-            let kx = ix as f64 - n as f64 / 2.0;
-            let ky = iy as f64 - n as f64 / 2.0;
-            let kr = (kx * kx + ky * ky).sqrt();
-            let p_keep = if kr < n as f64 * 0.06 {
-                1.0
-            } else {
-                (base / (1.0 + (kr / k0).powi(2)) * 4.0).min(1.0)
-            };
-            let idx = iy * n + ix;
-            if rng.uniform() < p_keep {
-                mask[idx] = true;
-                acquired[idx] = kspace[idx];
-                if inp.motion > 0.0 {
-                    let ph = inp.motion * 1.4
-                        * (2.0 * std::f64::consts::PI * 3.0 * iy as f64 / n as f64 + 1.0).sin();
-                    acquired[idx] = acquired[idx] * C::polar(1.0, ph);
-                }
-                if sigma_k > 0.0 {
-                    acquired[idx] = acquired[idx]
-                        + C::new(rng.gaussian() * sigma_k, rng.gaussian() * sigma_k);
-                }
-            }
-        }
-    }
+    let mask = variable_density_mask(n, r_acc, &mut rng);
+    let acquired = acquire_masked(kspace, &mask, n, inp.motion, sigma_k, &mut rng);
     // FISTA: x_{k+1} = S_lambda( y + A^H (b - A y) ), A = mask o FFT
     let iterations = 100;
     let x0 = fft::kspace_to_image(&acquired, n);
@@ -1180,36 +1248,42 @@ pub fn tractography(
 
 // ------------------------------------------------- slice excitation ------
 
+const PROFILE_DZ: f64 = 0.01;
+static PROFILE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+
+/// Numeric Fourier transform of the RF envelope on z = 0..5 slice
+/// thicknesses (even in z); computed once, it never depends on the input.
+fn rf_profile_table() -> Vec<f64> {
+    let nt = 512;
+    let tbw = 4.0;
+    let pi = std::f64::consts::PI;
+    let rf: Vec<(f64, f64)> = (0..nt)
+        .map(|i| {
+            let t = (i as f64 + 0.5) / nt as f64; // even envelope: half is enough
+            let x = pi * tbw * t / 2.0;
+            // sinc x Hamming window
+            (t, x.sin() / x * (0.54 + 0.46 * (pi * t).cos()))
+        })
+        .collect();
+    (0..=500)
+        .map(|k| {
+            let z = k as f64 * PROFILE_DZ;
+            rf.iter().map(|&(t, r)| r * (pi * z * t * tbw).cos()).sum::<f64>() / nt as f64
+        })
+        .collect()
+}
+
 /// Slice profile of a windowed-sinc RF pulse (time-bandwidth product 4)
 /// under the small-tip approximation: profile = FT of the RF envelope.
 /// Returns (profile points 64x2 (z, amplitude), FWHM in thickness units,
 /// crosstalk fraction for the given gap).
 pub fn slice_profile(gap_pct: f64) -> (Vec<f64>, f64, f64) {
-    // RF envelope sampled in time; profile via numeric FT
-    let nt = 512;
-    let tbw = 4.0;
-    let rf: Vec<f64> = (0..nt)
-        .map(|i| {
-            let t = i as f64 / (nt - 1) as f64 * 2.0 - 1.0; // -1..1
-            let x = tbw * t / 2.0;
-            let sinc = if x.abs() < 1e-9 {
-                1.0
-            } else {
-                (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x)
-            };
-            // Hamming window
-            let w = 0.54 + 0.46 * (std::f64::consts::PI * t).cos();
-            sinc * w
-        })
-        .collect();
+    let table = PROFILE.get_or_init(rf_profile_table);
     let profile_at = |z: f64| -> f64 {
-        // z in slice-thickness units; frequency proportional to z
-        let mut sum = 0.0;
-        for (i, &r) in rf.iter().enumerate() {
-            let t = i as f64 / (nt - 1) as f64 * 2.0 - 1.0;
-            sum += r * (2.0 * std::f64::consts::PI * z * t * tbw / 2.0).cos();
-        }
-        sum / nt as f64
+        let u = z.abs() / PROFILE_DZ;
+        let i = (u as usize).min(table.len() - 2);
+        let f = (u - i as f64).min(1.0);
+        table[i] * (1.0 - f) + table[i + 1] * f
     };
     let mut pts = Vec::with_capacity(128);
     let mut raw: Vec<f64> = Vec::with_capacity(64);
@@ -1225,14 +1299,20 @@ pub fn slice_profile(gap_pct: f64) -> (Vec<f64>, f64, f64) {
     }
     // FWHM from the sampled profile
     let half = 0.5;
-    let mut fwhm = 1.0;
-    let above: Vec<f64> = (0..64)
-        .filter(|&i| raw[i] / peak >= half)
-        .map(|i| -2.0 + 4.0 * i as f64 / 63.0)
-        .collect();
-    if above.len() >= 2 {
-        fwhm = above[above.len() - 1] - above[0];
-    }
+    let crossing = |rising: bool| -> f64 {
+        // linear interpolation between the samples straddling half maximum
+        let pairs: Vec<usize> = (0..63).collect();
+        let it: Box<dyn Iterator<Item = &usize>> =
+            if rising { Box::new(pairs.iter()) } else { Box::new(pairs.iter().rev()) };
+        for &i in it {
+            let (a, b) = (raw[i] / peak, raw[i + 1] / peak);
+            if (a - half) * (b - half) <= 0.0 && a != b {
+                return -2.0 + 4.0 * (i as f64 + (half - a) / (b - a)) / 63.0;
+            }
+        }
+        0.0
+    };
+    let fwhm = crossing(false) - crossing(true);
     // crosstalk: overlap of profile with neighbour shifted by 1+gap
     let d = 1.0 + gap_pct / 100.0;
     let (mut overlap, mut energy) = (0.0, 0.0);

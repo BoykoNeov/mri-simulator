@@ -1,7 +1,8 @@
 //! v0.4 expansions: MR fingerprinting, MRS spectroscopy, plug-and-play
 //! recon, perfusion (ASL/DCE), fMRI BOLD.
 
-use crate::advanced::Rng;
+use crate::advanced::{acquire_masked, variable_density_mask, Rng};
+use std::sync::OnceLock;
 use crate::fft::{self, C};
 use crate::{Input, Props};
 
@@ -73,7 +74,7 @@ fn mrf_signal_epg(t1: f64, t2: f64, flips: &[f64], trs: &[f64]) -> Vec<C> {
             let k = f.len() - 1;
             let tail = f[k].re.hypot(f[k].im) + ft[k].re.hypot(ft[k].im)
                 + z[k].re.hypot(z[k].im);
-            if tail < 1e-7 {
+            if tail < 1e-5 {
                 f.pop(); ft.pop(); z.pop();
             } else {
                 break;
@@ -178,6 +179,35 @@ pub fn mrf_simple_vs_epg_rms() -> f64 {
     (sq / flips.len() as f64).sqrt()
 }
 
+/// One dictionary atom: (T1, T2, fingerprint, 1/norm).
+struct Atom {
+    t1: f64,
+    t2: f64,
+    sig: Vec<C>,
+    inv_norm: f64,
+}
+
+/// The dictionary depends only on the signal model, so it is simulated
+/// once per model and reused by every later match.
+fn mrf_dictionary(model: f64) -> &'static [Atom] {
+    static CACHE: [OnceLock<Vec<Atom>>; 2] = [OnceLock::new(), OnceLock::new()];
+    CACHE[(model > 0.5) as usize].get_or_init(|| {
+        let (flips, trs) = mrf_schedule();
+        let grid = |lo: f64, hi: f64, f: f64| {
+            std::iter::successors(Some(lo), move |v| Some(v * f)).take_while(move |v| *v <= hi)
+        };
+        let mut atoms = Vec::new();
+        for t1 in grid(100.0, 5000.0, 1.06) {
+            for t2 in grid(20.0, 2200.0, 1.07).take_while(|t2| *t2 <= t1) {
+                let sig = mrf_signal(model, t1, t2, &flips, &trs);
+                let norm = sig.iter().map(|c| c.re * c.re + c.im * c.im).sum::<f64>().sqrt();
+                atoms.push(Atom { t1, t2, sig, inv_norm: 1.0 / norm.max(1e-12) });
+            }
+        }
+        atoms
+    })
+}
+
 pub struct MrfResult {
     pub measured: Vec<f64>,
     pub matched: Vec<f64>,
@@ -201,51 +231,28 @@ pub fn mrf_match(inp: &Input, p: &Props, sigma: f64) -> MrfResult {
         .collect();
     let meas_norm = measured_c.iter().map(|v| v.re * v.re + v.im * v.im)
         .sum::<f64>().sqrt().max(1e-12);
-    // dictionary grid
-    let mut t1_grid = Vec::new();
-    let mut v = 100.0f64;
-    while v <= 3200.0 {
-        t1_grid.push(v);
-        v *= 1.06;
-    }
-    let mut t2_grid = Vec::new();
-    let mut v = 20.0f64;
-    while v <= 2200.0 {
-        t2_grid.push(v);
-        v *= 1.07;
-    }
-    let (mut best_corr, mut best) = (-1.0f64, (0.0, 0.0, Vec::new(), C::new(0.0, 0.0)));
-    let mut dict_size = 0usize;
-    for &t1 in &t1_grid {
-        for &t2 in &t2_grid {
-            if t2 > t1 {
-                continue;
-            }
-            dict_size += 1;
-            let entry = mrf_signal(inp.mrf_model, t1, t2, &flips, &trs);
-            let en = entry.iter().map(|x| x.re * x.re + x.im * x.im)
-                .sum::<f64>().sqrt().max(1e-12);
-            // complex inner product <entry, measured>
-            let dot: C = entry.iter().zip(&measured_c)
-                .fold(C::new(0.0, 0.0), |acc, (a, b)| acc + a.conj() * *b);
-            let corr = dot.re.hypot(dot.im) / (en * meas_norm);
-            if corr > best_corr {
-                best_corr = corr;
-                let amp = dot * (1.0 / (en * en));
-                best = (t1, t2, entry, amp);
-            }
+    let dict = mrf_dictionary(inp.mrf_model);
+    let (mut best_corr, mut best, mut best_dot) = (-1.0f64, &dict[0], C::default());
+    for atom in dict {
+        // complex inner product <entry, measured>
+        let dot = atom.sig.iter().zip(&measured_c)
+            .fold(C::default(), |acc, (a, b)| acc + a.conj() * *b);
+        let corr = dot.abs() * atom.inv_norm / meas_norm;
+        if corr > best_corr {
+            (best_corr, best, best_dot) = (corr, atom, dot);
         }
     }
-    let matched_c: Vec<C> = best.2.iter().map(|s| *s * best.3).collect();
+    let amp = best_dot * (best.inv_norm * best.inv_norm);
+    let matched_c: Vec<C> = best.sig.iter().map(|s| *s * amp).collect();
     let measured = mrf_display(&measured_c);
     let matched = mrf_display(&matched_c);
     MrfResult {
         measured,
         matched,
-        t1_fit: best.0,
-        t2_fit: best.1,
+        t1_fit: best.t1,
+        t2_fit: best.t2,
         correlation: best_corr,
-        dict_size,
+        dict_size: dict.len(),
     }
 }
 
@@ -262,8 +269,9 @@ pub struct MrsResult {
 }
 
 /// Single-voxel 1H MRS: Lorentzian peaks, amplitudes by probe tissue,
-/// lactate doublet J-modulation cos(pi*J*TE) (inverts at TE ~144 ms),
-/// linewidth from shim quality and field strength, residual water.
+/// lactate doublet split by J = 7 Hz with J-modulation cos(pi*J*TE)
+/// (inverts at TE ~144 ms), linewidth = natural 1/(pi T2) + B0 spread
+/// (ppm, so Hz grow with field), peak area conserved, residual water.
 pub fn mrs_spectrum(inp: &Input) -> MrsResult {
     // (NAA, Cho, Cr, Lac, Lip, mI) relative amplitudes by tissue
     let amps: [f64; 6] = match inp.probe {
@@ -278,16 +286,20 @@ pub fn mrs_spectrum(inp: &Input) -> MrsResult {
     let j_hz = 7.0;
     let lac_mod = (std::f64::consts::PI * j_hz * inp.te_ms / 1000.0).cos();
     let t2_decay = (-inp.te_ms / 250.0).exp();
-    let linewidth_hz = (3.0 / inp.shim.max(0.1)) * (inp.b0 / 1.5).powf(0.5);
-    // linewidth in ppm at this field (1 ppm = 42.58*B0 Hz)
-    let lw_ppm = linewidth_hz / (42.58 * inp.b0);
+    // `shim` is the residual B0 inhomogeneity: larger = broader lines
+    let linewidth_hz = 1.3 + 0.05 * inp.shim * 42.58 * inp.b0;
+    // half width at half maximum in ppm (1 ppm = 42.58*B0 Hz)
+    let lw_ppm = 0.5 * linewidth_hz / (42.58 * inp.b0);
+    // Lorentzian area is conserved: height ~ 1/width (1 at 0.03 ppm)
+    let height = 0.03 / lw_ppm;
+    let half_j = 0.5 * j_hz / (42.58 * inp.b0);
     // peaks: (ppm, amplitude)
     let peaks: [(f64, f64); 9] = [
         (2.01, amps[0]),                 // NAA
         (3.22, amps[1]),                 // Cho
         (3.03, amps[2]),                 // Cr
-        (1.33 - 0.035, amps[3] * lac_mod * 0.5), // Lac doublet
-        (1.33 + 0.035, amps[3] * lac_mod * 0.5),
+        (1.33 - half_j, amps[3] * lac_mod * 0.5), // Lac doublet
+        (1.33 + half_j, amps[3] * lac_mod * 0.5),
         (0.90, amps[4]),                 // Lip
         (1.30, amps[4] * 0.7),           // Lip
         (3.56, amps[5]),                 // mI
@@ -301,7 +313,7 @@ pub fn mrs_spectrum(inp: &Input) -> MrsResult {
         let mut val = 0.0;
         for &(c, a) in &peaks {
             let d = ppm - c;
-            val += a * t2_decay * (lw_ppm * lw_ppm) / (d * d + lw_ppm * lw_ppm);
+            val += a * height * t2_decay * (lw_ppm * lw_ppm) / (d * d + lw_ppm * lw_ppm);
         }
         val += rng.gaussian() * noise;
         spectrum.push(ppm);
@@ -321,13 +333,14 @@ pub fn mrs_spectrum(inp: &Input) -> MrsResult {
 // ---------------------------------------------------- plug-and-play -------
 
 fn bilateral_denoise(img: &[C], n: usize, strength: f64) -> Vec<C> {
-    let max_mag = img.iter().map(|c| c.abs()).fold(0.0f64, f64::max).max(1e-9);
+    let mags: Vec<f64> = img.iter().map(|c| c.abs()).collect();
+    let max_mag = mags.iter().fold(0.0f64, |a, &b| a.max(b)).max(1e-9);
+    let spatial: [f64; 9] = std::array::from_fn(|d2| (-(d2 as f64) / 4.0).exp());
     let sigma_r = strength * max_mag;
     let mut out = vec![C::default(); n * n];
     for y in 0..n as i64 {
         for x in 0..n as i64 {
             let idx = y as usize * n + x as usize;
-            let centre = img[idx];
             let (mut wsum, mut acc) = (0.0, C::default());
             for dy in -2..=2i64 {
                 for dx in -2..=2i64 {
@@ -337,8 +350,8 @@ fn bilateral_denoise(img: &[C], n: usize, strength: f64) -> Vec<C> {
                         continue;
                     }
                     let v = img[yy as usize * n + xx as usize];
-                    let ws = (-(dx * dx + dy * dy) as f64 / 4.0).exp();
-                    let dm = (v.abs() - centre.abs()) / sigma_r;
+                    let ws = spatial[(dx * dx + dy * dy) as usize];
+                    let dm = (mags[yy as usize * n + xx as usize] - mags[idx]) / sigma_r;
                     let wr = (-0.5 * dm * dm).exp();
                     let w = ws * wr;
                     wsum += w;
@@ -362,31 +375,8 @@ pub fn pnp_recon(
 ) -> (Vec<C>, Vec<C>, usize, f64) {
     let r_acc = inp.undersample.max(1.0);
     let mut rng = Rng(0xC51D_9A77_30BE_62F4);
-    let mut mask = vec![false; n * n];
-    let mut acquired = vec![C::default(); n * n];
-    let k0 = n as f64 * 0.10;
-    let base = (2.2 / r_acc).min(1.0);
-    for iy in 0..n {
-        for ix in 0..n {
-            let kx = ix as f64 - n as f64 / 2.0;
-            let ky = iy as f64 - n as f64 / 2.0;
-            let kr = (kx * kx + ky * ky).sqrt();
-            let p_keep = if kr < n as f64 * 0.06 {
-                1.0
-            } else {
-                (base / (1.0 + (kr / k0).powi(2)) * 4.0).min(1.0)
-            };
-            let idx = iy * n + ix;
-            if rng.uniform() < p_keep {
-                mask[idx] = true;
-                acquired[idx] = kspace[idx];
-                if sigma_k > 0.0 {
-                    acquired[idx] = acquired[idx]
-                        + C::new(rng.gaussian() * sigma_k, rng.gaussian() * sigma_k);
-                }
-            }
-        }
-    }
+    let mask = variable_density_mask(n, r_acc, &mut rng);
+    let acquired = acquire_masked(kspace, &mask, n, inp.motion, sigma_k, &mut rng);
     let iterations = 25;
     let strength = 0.05 * r_acc.sqrt();
     let mut x = fft::kspace_to_image(&acquired, n);
@@ -435,17 +425,20 @@ fn aif(t_min: f64) -> f64 {
 }
 
 fn tofts_curve(ktrans: f64, ve: f64, ts: &[f64]) -> Vec<f64> {
+    // C_t(t) = Ktrans * int AIF(tau) exp(-kep (t - tau)) dtau, advanced
+    // recursively (midpoint rule, 24 sub-steps per sample)
+    const SUB: usize = 24;
     let kep = ktrans / ve.max(0.01);
+    let (mut acc, mut t0) = (0.0, 0.0);
     ts.iter()
         .map(|&t| {
-            // numeric convolution integral
-            let steps = 120;
-            let mut sum = 0.0;
-            for i in 0..steps {
-                let tau = t * (i as f64 + 0.5) / steps as f64;
-                sum += aif(tau) * (-kep * (t - tau)).exp();
+            let dt = (t - t0) / SUB as f64;
+            let (decay, half) = ((-kep * dt).exp(), (-kep * dt * 0.5).exp());
+            for i in 0..SUB {
+                acc = acc * decay + aif(t0 + (i as f64 + 0.5) * dt) * half * dt;
             }
-            ktrans * sum * t / steps as f64
+            t0 = t;
+            ktrans * acc
         })
         .collect()
 }
@@ -455,7 +448,6 @@ fn tofts_curve(ktrans: f64, ve: f64, ts: &[f64]) -> Vec<f64> {
 pub fn perfusion(
     inp: &Input,
     tissue_map: &[f64],
-    n: usize,
     sigma: f64,
 ) -> PerfResult {
     let cbf_of = |t: usize| -> f64 {
@@ -465,8 +457,7 @@ pub fn perfusion(
             6 => 85.0,  // tumor rim hyperperfusion
             9 => 9.0,   // infarct core
             8 => 45.0,  // muscle/liver
-            11 => 55.0, // spleen (tissue 10 index used below)
-            10 => 55.0,
+            10 => 55.0, // spleen
             5 => 120.0, // blood pool
             _ => 0.0,
         }
@@ -513,7 +504,6 @@ pub fn perfusion(
         curve.push(measured[i]);
         curve.push(aif(t));
     }
-    let _ = n;
     PerfResult {
         curve,
         cbf_map,
@@ -529,7 +519,7 @@ pub fn perfusion(
 // -------------------------------------------------------------- fMRI ------
 
 pub struct FmriResult {
-    pub series: Vec<f64>, // 120 x (t_s, signal %)
+    pub series: Vec<f64>, // 120 x (t_s, signal %) of the peak voxel
     pub t_map: Vec<f64>,
     pub t_max: f64,
     pub activated: usize,
@@ -537,7 +527,8 @@ pub struct FmriResult {
 }
 
 fn hrf(t: f64) -> f64 {
-    // double-gamma HRF, peak ~5 s, undershoot ~15 s
+    // canonical double-gamma HRF: peak ~5 s, undershoot ~15 s. Ratio 1/6
+    // of the gamma densities = 0.095 of the peak-normalised bumps below.
     if t <= 0.0 {
         return 0.0;
     }
@@ -546,11 +537,13 @@ fn hrf(t: f64) -> f64 {
         let peak = a - 1.0;
         (x / peak).powf(peak) * (peak - x).exp()
     };
-    g(t, 6.0) - 0.35 * g(t, 16.0)
+    g(t, 6.0) - 0.095 * g(t, 16.0)
 }
 
 /// Block-design BOLD: 20 s on/off, HRF convolution, activation in
-/// posterior GM (visual cortex), t-map degraded by motion and noise.
+/// posterior GM (visual cortex). Every GM voxel gets its own noisy time
+/// series (AR(1) noise, shared motion spikes) and its own t-test, so false
+/// positives and lost activations are real statistics, not a scaled mask.
 pub fn fmri(
     inp: &Input,
     tissue_map: &[f64],
@@ -564,7 +557,7 @@ pub fn fmri(
     for i in 0..n_t {
         let t = i as f64 * tr_s;
         let mut sum = 0.0;
-        for j in 0..40 {
+        for j in 0..64 {
             let tau = j as f64 * 0.5;
             let stim_t = t - tau;
             let on = stim_t >= 0.0 && ((stim_t / 20.0) as i64) % 2 == 0;
@@ -578,57 +571,67 @@ pub fn fmri(
     let bold_pct = 2.2 * (inp.b0 / 1.5).powf(0.7);
     let mut rng = Rng(0xB01D_0000_0000_0004);
     let noise_sd = 1.0 + sigma * 8.0 + inp.motion * 1.6;
-    let mut series = Vec::with_capacity(240);
-    let mut measured = Vec::with_capacity(n_t);
-    for i in 0..n_t {
-        let t = i as f64 * tr_s;
-        let drift = 0.15 * (t / 240.0);
-        let motion_spike = if inp.motion > 0.05 && i % 17 == 8 {
-            inp.motion * 1.5 * (rng.uniform() - 0.3)
-        } else {
-            0.0
-        };
-        let val = bold_pct * design[i] / dmax + drift + motion_spike
-            + rng.gaussian() * noise_sd;
-        measured.push(val);
-        series.push(t);
-        series.push(val);
-    }
-    // t statistic of the ROI time series vs design (correlation-based)
+    // signal common to all voxels: scanner drift + motion spikes
+    let common: Vec<f64> = (0..n_t)
+        .map(|i| {
+            let spike = if inp.motion > 0.05 && i % 17 == 8 {
+                inp.motion * 1.5 * (rng.uniform() - 0.3)
+            } else {
+                0.0
+            };
+            0.15 * i as f64 / n_t as f64 + spike
+        })
+        .collect();
+    // zero-mean, unit-norm regressor
     let mean_d = design.iter().sum::<f64>() / n_t as f64;
-    let mean_m = measured.iter().sum::<f64>() / n_t as f64;
-    let (mut cov, mut var_d, mut var_m) = (0.0, 0.0, 0.0);
-    for i in 0..n_t {
-        cov += (design[i] - mean_d) * (measured[i] - mean_m);
-        var_d += (design[i] - mean_d).powi(2);
-        var_m += (measured[i] - mean_m).powi(2);
-    }
-    let corr = cov / (var_d.sqrt() * var_m.sqrt()).max(1e-12);
-    // effective DOF reduced by temporal autocorrelation
-    let t_roi = corr * (38.0f64).sqrt() / (1.0 - corr * corr).max(0.01).sqrt();
-    // t-map: posterior GM activation scaled by ROI t, spatial falloff
+    let mut reg: Vec<f64> = design.iter().map(|d| d - mean_d).collect();
+    let norm = reg.iter().map(|d| d * d).sum::<f64>().sqrt().max(1e-12);
+    reg.iter_mut().for_each(|d| *d /= norm);
+    // Bartlett: autocorrelated noise against a slow design has fewer
+    // effective samples than time points
+    let rho = 0.3;
+    let rho_d: f64 = reg.windows(2).map(|w| w[0] * w[1]).sum();
+    let n_eff = n_t as f64 * (1.0 - rho * rho_d) / (1.0 + rho * rho_d);
+    let innovation = noise_sd * (1.0f64 - rho * rho).sqrt();
     let mut t_map = vec![0.0f64; n * n];
-    let mut activated = 0usize;
-    let mut t_max = 0.0f64;
+    let (mut activated, mut t_max) = (0usize, f64::NEG_INFINITY);
+    let mut series_best = vec![0.0f64; n_t];
+    let mut y = vec![0.0f64; n_t];
     for iy in 0..n {
         for ix in 0..n {
             let idx = iy * n + ix;
             if tissue_map[idx] != 3.0 {
                 continue;
             }
-            let x = ix as f64 / n as f64 * 2.0 - 1.0;
-            let y = iy as f64 / n as f64 * 2.0 - 1.0;
             // visual cortex: posterior (y>0.35), near midline
-            let d2 = (x / 0.45).powi(2) + ((y - 0.62) / 0.30).powi(2);
-            let act = (-d2).exp();
-            let tval = t_roi * act * (0.85 + 0.3 * ((ix * 7 + iy * 13) % 10) as f64 / 10.0);
-            t_map[idx] = tval;
-            if tval > 4.0 {
-                activated += 1;
+            let px = ix as f64 / n as f64 * 2.0 - 1.0;
+            let py = iy as f64 / n as f64 * 2.0 - 1.0;
+            let act = (-(px / 0.45).powi(2) - ((py - 0.80) / 0.30).powi(2)).exp();
+            let mut noise = rng.gaussian() * noise_sd;
+            let (mut mean, mut dot, mut sq) = (0.0, 0.0, 0.0);
+            for i in 0..n_t {
+                y[i] = bold_pct * act * design[i] / dmax + common[i] + noise;
+                noise = rho * noise + rng.gaussian() * innovation;
+                mean += y[i];
+                dot += y[i] * reg[i];
+                sq += y[i] * y[i];
             }
-            t_max = t_max.max(tval);
+            mean /= n_t as f64;
+            let var = (sq - n_t as f64 * mean * mean).max(1e-12);
+            let corr = dot / var.sqrt();
+            let t = corr * ((n_eff - 2.0) / (1.0 - corr * corr).max(1e-6)).sqrt();
+            t_map[idx] = t;
+            activated += (t > 4.0) as usize;
+            if t > t_max {
+                t_max = t;
+                series_best.copy_from_slice(&y);
+            }
         }
     }
+    let t_max = t_max.max(0.0); // no gray matter in this phantom slice
+    let series = (0..n_t)
+        .flat_map(|i| [i as f64 * tr_s, series_best[i]])
+        .collect();
     FmriResult {
         series,
         t_map,

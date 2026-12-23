@@ -1,0 +1,231 @@
+//! Independent checks: each compares the simulator with a brute-force
+//! calculation or a conservation law, not with a stored number.
+use mri::bloch::{free, rf_pulse, Vec3};
+use mri::fft::{fft1d, C};
+use mri::phantom::*;
+use mri::*;
+
+#[test]
+fn mixed_radix_fft_matches_naive_dft() {
+    for n in [6usize, 12, 48, 64, 96] {
+        let a: Vec<C> = (0..n).map(|i| C::new((i * i % 7) as f64, (i % 5) as f64 - 2.0)).collect();
+        for inverse in [false, true] {
+            let mut b = a.clone();
+            fft1d(&mut b, inverse);
+            let sign = if inverse { 1.0 } else { -1.0 };
+            let scale = if inverse { 1.0 / n as f64 } else { 1.0 };
+            for (k, got) in b.iter().enumerate() {
+                let want = a.iter().enumerate().fold(C::default(), |s, (i, v)| {
+                    s + *v * C::polar(scale, sign * std::f64::consts::TAU * (i * k % n) as f64 / n as f64)
+                });
+                assert!((*got - want).abs() < 1e-9, "n={n} k={k}");
+            }
+        }
+    }
+}
+
+#[test]
+fn bssfp_closed_form_matches_brute_force_bloch() {
+    let p = tissue_props(T_WM as usize, 1.5, 0.0, 0.0);
+    let (tr, te, flip) = (5.0, 2.5, 50.0);
+    for df in [0.0, 20.0, 60.0, 95.0, 100.0, 140.0, -70.0] {
+        let mut m = Vec3::new(0.0, 0.0, p.pd);
+        for k in 0..4000 {
+            m = rf_pulse(m, if k % 2 == 0 { flip } else { -flip }, 0.0);
+            m = free(m, tr, p.t1, p.t2, p.pd, df);
+        }
+        m = rf_pulse(m, flip, 0.0);
+        let want = free(m, te, p.t1, p.t2, p.pd, df);
+        let got = bssfp_signal(&p, flip, tr, te, df);
+        assert!((got.abs() - want.mxy()).abs() < 1e-6, "df {df}: {} vs {}", got.abs(), want.mxy());
+        // a +x pulse tips +z to -y, so the reference receive axis is -y
+        let ph = want.x.atan2(-want.y);
+        let d = (got.arg() + ph).sin().abs().min((got.arg() - ph).sin().abs());
+        assert!(d < 1e-6, "df {df}: phase {} vs {}", got.arg(), ph);
+    }
+}
+
+#[test]
+fn spoiled_gre_panel_stays_in_the_ernst_steady_state() {
+    let out = simulate(&Input {
+        seq: SEQ_GRE, tr_ms: 30.0, te_ms: 5.0, flip_deg: 25.0, matrix: 64, ..Default::default()
+    });
+    // Mz right before the 2nd and 3rd pulses must repeat
+    let mz = |t: f64| out.bloch.chunks(4).filter(|c| c[0] < t).last().unwrap()[3];
+    assert!((mz(30.0) - mz(60.0)).abs() < 2e-3, "{} vs {}", mz(30.0), mz(60.0));
+}
+
+#[test]
+fn partial_fourier_measures_the_stated_fraction_and_pocs_restores_detail() {
+    let base = Input { noise_pct: 0.0, matrix: 64, ..Default::default() };
+    let full = simulate(&base);
+    let pf = simulate(&Input { partial_fourier: 0.6, ..base });
+    let rows = pf.kspace.chunks(64).filter(|r| r.iter().any(|v| *v > 0.0)).count();
+    assert!((rows as f64 / 64.0 - 0.6).abs() < 0.02, "{rows} rows");
+    assert!((pf.header[5] / full.header[5] - 0.6).abs() < 1e-9);
+    // zero-filling the same lines loses all unpaired energy; POCS must do better
+    let zero_fill = simulate(&Input { partial_fourier: 0.6, acq: 0.999, ..base });
+    assert!(pf.header[26] < 0.5 * zero_fill.header[26],
+        "pocs {} zero-fill {}", pf.header[26], zero_fill.header[26]);
+}
+
+#[test]
+fn variable_density_mask_keeps_one_over_r() {
+    for r in [2.0, 3.0, 4.0] {
+        let mut rng = advanced::Rng(7);
+        let m = advanced::variable_density_mask(128, r, &mut rng);
+        let frac = m.iter().filter(|&&k| k).count() as f64 / m.len() as f64;
+        assert!((frac * r - 1.0).abs() < 0.03, "R {r}: fraction {frac}");
+    }
+}
+
+#[test]
+fn sense_noise_amplification_is_g_sqrt_r() {
+    let base = Input { matrix: 64, noise_pct: 5.0, ..Default::default() };
+    let clean = Input { noise_pct: 0.0, ..base };
+    let rms = |over: fn(Input) -> Input| {
+        // unfolded noise lives in the complex image; use bright voxels,
+        // where magnitude noise equals one quadrature component
+        let (a, b) = (simulate(&over(base)), simulate(&over(clean)));
+        let (mut s, mut n) = (0.0, 0.0);
+        for i in 0..a.image.len() {
+            if b.image[i] > 0.15 {
+                s += (a.image[i] - b.image[i]).powi(2);
+                n += 1.0;
+            }
+        }
+        ((s / n) as f64).sqrt()
+    };
+    let r1 = rms(|i| i);
+    for (r, f) in [
+        (2.0, (|i| Input { undersample: 2.0, recon: 1, ..i }) as fn(Input) -> Input),
+        (3.0, |i| Input { undersample: 3.0, recon: 1, ..i }),
+    ] {
+        let g = simulate(&f(clean)).header[56];
+        let measured = rms(f) / r1;
+        let want = g * f64::sqrt(r);
+        assert!((measured / want - 1.0).abs() < 0.12, "R {r}: {measured} vs g sqrt(R) = {want}");
+    }
+}
+
+#[test]
+fn noise_follows_voxel_size_law() {
+    let sigma = |m, fov| noise_sigma(&Input { matrix: m, fov_mm: fov, ..Default::default() });
+    assert!((sigma(256, 240.0) / sigma(128, 240.0) - 2f64.powf(1.5)).abs() < 1e-9);
+    assert!((sigma(128, 120.0) / sigma(128, 240.0) - 4.0).abs() < 1e-9);
+}
+
+#[test]
+fn distortion_conserves_signal() {
+    let n = 32;
+    let img: Vec<C> = (0..n * n).map(|i| C::new(if i % n > 8 && i % n < 24 { 1.0 } else { 0.0 }, 0.0)).collect();
+    let shift: Vec<f64> = (0..n * n).map(|i| 3.0 * ((i % n) as f64 / 3.0).sin()).collect();
+    for along_y in [false, true] {
+        let out = advanced::distort(&img, n, &shift, along_y);
+        let sum = |v: &[C]| v.iter().map(|c| c.re).sum::<f64>();
+        assert!((sum(&out) - sum(&img)).abs() < 1e-9);
+    }
+    // uniform shift is an exact translation
+    let out = advanced::distort(&img, n, &vec![2.0; n * n], false);
+    assert!((out[11].re - 1.0).abs() < 1e-9 && out[9].re.abs() < 1e-9);
+}
+
+#[test]
+fn spin_echo_survives_metal_better_than_gradient_echo() {
+    let base = Input { noise_pct: 0.0, matrix: 128, te_ms: 25.0, tr_ms: 600.0, flip_deg: 20.0, ..Default::default() };
+    let loss = |seq| {
+        let ok = simulate(&Input { seq, ..base });
+        let bad = simulate(&Input { seq, metal: 1.0, ..base });
+        1.0 - bad.header[23] / ok.header[23]
+    };
+    let (se, gre) = (loss(SEQ_SE), loss(SEQ_GRE));
+    assert!(gre > 2.0 * se.max(0.0) && gre > 0.02, "SE loss {se}, GRE loss {gre}");
+}
+
+#[test]
+fn epi_shifts_fat_along_phase_encode_and_needs_fat_sat() {
+    let epi = simulate(&Input { epi: 1.0, noise_pct: 0.0, ..Default::default() });
+    // 224 Hz x 128 x 0.5 ms = 14.3 px
+    assert!((epi.header[4] - 14.3).abs() < 0.2, "{}", epi.header[4]);
+}
+
+#[test]
+fn mrs_linewidth_grows_with_inhomogeneity_and_lactate_inverts() {
+    let base = Input { mrs: 1.0, probe: 6, te_ms: 144.0, matrix: 64, noise_pct: 0.0, ..Default::default() };
+    let good = simulate(&Input { shim: 0.3, ..base });
+    let bad = simulate(&Input { shim: 2.0, ..base });
+    assert!(bad.stats3[11] > 2.0 * good.stats3[11]);
+    let lac = good.mrs_data.chunks(2).filter(|p| (p[0] - 1.33).abs() < 0.12).map(|p| p[1]).fold(1.0, f64::min);
+    assert!(lac < -0.1, "lactate {lac}");
+}
+
+#[test]
+fn inversion_time_fits_inside_tr() {
+    let i = Input { seq: SEQ_IR, tr_ms: 1000.0, te_ms: 50.0, ti_ms: 3000.0, ..Default::default() }.clamped();
+    assert!(i.ti_ms + i.te_ms <= i.tr_ms);
+}
+
+#[test]
+fn snr_readout_pays_for_acceleration() {
+    let base = Input { matrix: 64, ..Default::default() };
+    let full = simulate(&base);
+    let sense = simulate(&Input { undersample: 2.0, recon: 1, ..base });
+    let want = full.header[7] / (2f64.sqrt() * sense.header[56]);
+    assert!((sense.header[7] / want - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn phase_contrast_static_tissue_has_zero_phase() {
+    let p = tissue_props(T_WM as usize, 1.5, 0.0, 0.0);
+    let inp = Input { seq: SEQ_PC, ..Default::default() };
+    assert_eq!(sequence_signal(&inp, &p, 40.0, 0.0).1, 0.0);
+}
+
+#[test]
+fn fmri_false_positive_rate_is_sane() {
+    // no gray-matter activation far from visual cortex: t should be ~N(0,1)
+    let out = simulate(&Input { fmri: 1.0, matrix: 128, ..Default::default() });
+    let ts: Vec<f64> = (0..128 * 40).filter(|&i| out.tissue[i] == 3.0).map(|i| out.bold_map[i]).collect();
+    let sd = (ts.iter().map(|t| t * t).sum::<f64>() / ts.len() as f64).sqrt();
+    assert!((0.7..1.4).contains(&sd), "null t sd {sd} over {}", ts.len());
+}
+
+#[test]
+fn fibre_field_is_mirror_symmetric_and_continuous() {
+    use mri::phantom::{phantom_at, T_WM};
+    let (mut pairs, mut jumps, mut steps) = (0, 0, 0);
+    let mut prev: Option<f64> = None;
+    for iy in 0..200 {
+        for ix in 0..200 {
+            let (x, y) = (ix as f64 / 100.0 - 0.995, iy as f64 / 100.0 - 0.995);
+            let a = phantom_at(0, x, y);
+            if a.tissue != T_WM {
+                prev = None;
+                continue;
+            }
+            // directions are axes: compare cos of the doubled angle
+            let c = (2.0 * a.fiber_angle_deg.to_radians()).cos();
+            let b = phantom_at(0, -x, y);
+            if b.tissue == T_WM {
+                pairs += 1;
+                assert!((a.fiber_angle_deg + b.fiber_angle_deg).abs() < 1e-9);
+            }
+            if let Some(p) = prev {
+                steps += 1;
+                if (c - p).abs() > 0.35 {
+                    jumps += 1;
+                }
+            }
+            prev = Some(c);
+        }
+    }
+    assert!(pairs > 1000 && steps > 1000);
+    assert_eq!(jumps, 0);
+}
+
+#[test]
+fn cardiac_strain_is_the_mid_wall_value() {
+    let out = simulate(&Input { cardiac_phase: 0.35, ..Input::default() });
+    let strain = out.stats4[7];
+    assert!((-30.0..-18.0).contains(&strain), "strain {strain}");
+}

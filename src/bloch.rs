@@ -81,6 +81,18 @@ pub struct Pulse {
     pub t_ms: f64,
     pub flip_deg: f64,
     pub phase_deg: f64,
+    /// Ideal spoiling just before this pulse (SPGR): leftover transverse
+    /// magnetisation is destroyed, as the closed-form signal assumes.
+    pub spoil: bool,
+}
+
+impl Pulse {
+    fn apply(&self, mut m: Vec3) -> Vec3 {
+        if self.spoil {
+            m = Vec3::new(0.0, 0.0, m.z);
+        }
+        rf_pulse(m, self.flip_deg, self.phase_deg)
+    }
 }
 
 /// Simulate a single spin, sampling M every `dt_ms` up to `t_end_ms`.
@@ -102,7 +114,7 @@ pub fn simulate_spin(
     let mut pi = 0usize;
     // apply any pulses at t<=0 first
     while pi < pulses.len() && pulses[pi].t_ms <= 0.0 {
-        m = rf_pulse(m, pulses[pi].flip_deg, pulses[pi].phase_deg);
+        m = pulses[pi].apply(m);
         pi += 1;
     }
     out.push((0.0, m));
@@ -115,7 +127,7 @@ pub fn simulate_spin(
                 m = free(m, tp - t, t1_ms, t2_ms, m0, df_hz);
                 t = tp;
             }
-            m = rf_pulse(m, pulses[pi].flip_deg, pulses[pi].phase_deg);
+            m = pulses[pi].apply(m);
             pi += 1;
         }
         if t_next > t {
@@ -130,12 +142,10 @@ pub fn simulate_spin(
     out
 }
 
-/// Ensemble signal |<Mxy>| for a voxel: many isochromats with a Gaussian
+/// Ensemble signal |<Mxy>| for a voxel: many isochromats with a Lorentzian
 /// off-resonance spread chosen so the FID decays with T2* while each spin
-/// keeps its true T2. 1/T2* = 1/T2 + 1/T2', and a Gaussian frequency
-/// distribution of std sigma_f (Hz) gives exp(-2 (pi sigma_f t)^2)... we
-/// instead use a Lorentzian-like spread via tan() sampling, whose
-/// characteristic function is exactly exp(-2 pi * gamma_lor * |t|), so
+/// keeps its true T2. 1/T2* = 1/T2 + 1/T2'. The Lorentzian is sampled by
+/// tan() quantiles; its characteristic function is exactly exp(-2 pi * gamma_lor * |t|), so
 /// setting gamma_lor = 1/(2 pi T2') reproduces exp(-t/T2') exactly.
 /// Deterministic quantiles (no RNG) -> reproducible curves.
 pub fn ensemble_signal(

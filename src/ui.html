@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#060a11; --bg2:#0a111c; --panel:#0d1624; --panel2:#101c2e;
-  --line:#1d2f47; --line2:#2a425f; --txt:#e6eef7; --mut:#8fa6bd; --dim:#5f748c;
+  --line:#1d2f47; --line2:#2a425f; --txt:#e6eef7; --mut:#9db2c7; --dim:#7d92a9;
   --acc:#22d3ee; --acc2:#2dd4bf; --amber:#fbbf24; --red:#fb7185; --vio:#a78bfa;
   --radius:16px;
 }
@@ -30,9 +30,9 @@ h3:first-child{margin-top:0}
 .topbar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
 .titlewrap{display:flex;gap:14px;align-items:center}
 .logo{flex:none;width:52px;height:52px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .chip{background:rgba(16,28,46,.85);border:1px solid var(--line);border-radius:999px;
-  padding:6px 12px;font-size:13px;color:var(--mut);white-space:nowrap}
+  padding:5px 10px;font-size:12px;color:var(--mut);white-space:nowrap}
 .chip b{color:var(--txt);font-variant-numeric:tabular-nums}
 .chip.live b{color:var(--acc2)}
 #statusPill.err b{color:var(--red)}
@@ -119,7 +119,7 @@ canvas#imgCanvas{cursor:crosshair}
 .teach{grid-column:1/-1;color:var(--mut);font-size:13.5px;margin:0}
 .teach b{color:var(--acc)}
 #acqStage{color:var(--amber);font-weight:600}
-.sliderrow{display:grid;grid-template-columns:118px 1fr 74px;gap:10px;align-items:center;font-size:13px}
+.sliderrow{display:grid;grid-template-columns:118px 1fr 84px;gap:10px;align-items:center;font-size:13px}
 .sliderrow label{color:var(--mut)}
 .sliderrow output{text-align:right;font-variant-numeric:tabular-nums;color:var(--txt);white-space:nowrap}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;cursor:pointer;margin:0}
@@ -180,9 +180,37 @@ aside .panel{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow-y:a
 .tour-highlight{outline:2px solid var(--amber)!important;outline-offset:3px;
   box-shadow:0 0 0 5px rgba(251,191,36,.18),0 10px 30px rgba(0,0,0,.35)!important}
 @media (max-width:720px){#tourCard{right:12px;left:12px;bottom:12px;width:auto}}
+[hidden]{display:none!important}
+.presetbar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.presetbar .spacer{flex:1}
+.presetbar .cat{background:none;border-color:transparent;color:var(--mut);padding:5px 10px;border-radius:9px}
+.presetbar .cat:hover{color:var(--txt);border-color:var(--line2)}
+.presetbar .cat.active{background:rgba(34,211,238,.12);border-color:transparent;color:var(--acc);font-weight:600}
+.imgtools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;min-height:32px}
+.imgtools button,.imgtools select{padding:4px 11px;font-size:12.5px;width:auto}
+.imgtools .t{color:var(--mut);font-size:12.5px;font-variant-numeric:tabular-nums}
+.viewgrid .viewhead{min-height:34px;flex-wrap:nowrap}
+.viewgrid .viewhead h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tabs{flex-wrap:nowrap;flex:none}
+.tabs select{width:auto;max-width:112px;font-size:12.5px;padding:4px 6px;border-radius:999px}
+.tabs select.active{background:#155e75;border-color:var(--acc)}
+.labtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.labtabs button{padding:5px 12px;font-size:13px}
+.labtabs button .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line2);margin-right:7px;vertical-align:1px}
+.labtabs button.on .dot{background:var(--acc2)}
+#labs .lab{border-top:1px solid var(--line);padding-top:14px}
+.explain ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:7px;font-size:14px;line-height:1.55;color:#c3d2e2}
+.explain li{padding-left:14px;border-left:2px solid var(--line2)}
+.stat .d{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.num{font:inherit;font-variant-numeric:tabular-nums;color:var(--txt);background:none;border:1px solid transparent;
+  border-radius:6px;text-align:right;width:100%;min-width:0;padding:1px 3px}
+.num:hover{border-color:var(--line2)} .num:focus{background:#0b1626;border-color:var(--acc);outline:none}
+.num:disabled{opacity:.35}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
 @media (max-width:1080px){
-  .layout{grid-template-columns:1fr}
+  .layout{grid-template-columns:minmax(0,1fr);gap:0}
+  main{display:contents} main>*{order:2} #viewPanel{order:0} aside{order:1}
   aside .panel{position:static;max-height:none}
 }
 @media (max-width:720px){
@@ -194,7 +222,8 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
   h1{font-size:21px}
   .viewgrid,.duo{grid-template-columns:1fr}
   .acquire{grid-template-columns:1fr}
-  .presetgroup .plabel{flex-basis:100%}
+  .viewgrid .viewhead{flex-wrap:wrap}
+  .tabs{flex-wrap:wrap}
   #tooltip{max-width:min(300px,calc(100vw - 24px))}
   .sliderrow{grid-template-columns:104px 1fr 66px}
   .selrow{grid-template-columns:104px 1fr}
@@ -227,9 +256,10 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
 </header>
 
 <nav class="presets" id="presets" aria-label="Protocol presets, grouped by category">
-  <div class="presetshead"><b>Presets</b>
-    <span>Grouped by category · hover any button, control or readout for ~1 s for help</span>
-    <button id="tourBtn" data-tip="A 12-step walk through the simulator: k-space, contrast, aliasing, SENSE, motion, Dixon, diffusion, fingerprinting, CEST, multi-slice and QSM. Each step loads a real preset and highlights the panel to watch. Esc exits any time.">🎓 Guided tour</button></div>
+  <div class="presetbar" id="presetBar"><span class="spacer"></span>
+    <button id="resetBtn">Reset</button>
+    <button id="shareBtn">Copy link</button>
+    <button id="tourBtn" class="primary" data-tip="A 12-step walk through the simulator: k-space, contrast, aliasing, SENSE, motion, Dixon, diffusion, fingerprinting, CEST, multi-slice and QSM. Each step loads a real preset and highlights the panel to watch. Esc exits any time.">Guided tour</button></div>
 </nav>
 
 <div class="banner" id="banner" role="alert"></div>
@@ -241,27 +271,31 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
     <div class="viewgrid">
       <div>
         <div class="viewhead"><h2>Reconstructed image</h2><span class="chip" id="chipMatrix">—</span></div>
-        <canvas id="imgCanvas" class="square" width="640" height="640" aria-label="Reconstructed MR image. Hover to probe tissue, click to load it into the Bloch view."></canvas>
+        <canvas id="imgCanvas" class="square" width="640" height="640" aria-label="Reconstructed MR image. Hover to probe tissue, click to load it into the Bloch view. Drag to change window and level."></canvas>
+        <div class="imgtools">
+          <button id="pinBtn">Pin as A</button>
+          <select id="cmpSel" aria-label="Comparison with pinned image" disabled>
+            <option value="off">Compare: off</option><option value="wipe">Wipe A | B</option><option value="diff">Difference B − A</option></select>
+          <button id="wlReset">Auto W/L</button>
+          <button id="pngBtn">Save PNG</button>
+          <span class="t" id="wlOut"></span>
+        </div>
         <div class="probe" id="probeBox">Hover the image to probe a voxel. Click to send that tissue to the Bloch vector view below.</div>
       </div>
       <div>
         <div class="viewhead">
-          <h2 id="sideTitle">k-space (log magnitude)</h2>
-          <div class="tabs" role="tablist" aria-label="Second view">
+          <h2 id="sideTitle">k-space</h2>
+          <div class="tabs" role="group" aria-label="Second view">
             <button data-view="kspace" class="active">k-space</button>
             <button data-view="phase">Phase</button>
-            <button data-view="tissue">Tissue map</button>
-            <span class="tabsep" aria-hidden="true"></span>
-            <button data-view="adc">ADC map</button>
-            <button data-view="fa">FA map</button>
-            <button data-view="water">Water (Dixon)</button>
-            <button data-view="fat">Fat (Dixon)</button>
-            <span class="tabsep" aria-hidden="true"></span>
-            <button data-view="cbf">CBF map</button>
-            <button data-view="bold">BOLD t-map</button>
-            <button data-view="qsm">QSM map</button>
-            <button data-view="cardiac">Cardiac cine</button>
-            <button data-view="temp">Temperature</button>
+            <button data-view="tissue">Tissue</button>
+            <select id="mapViewSel" aria-label="Parametric maps">
+              <option value="">Maps…</option>
+              <optgroup label="Diffusion"><option value="adc">ADC</option><option value="fa">Fractional anisotropy</option></optgroup>
+              <optgroup label="Dixon"><option value="water">Water</option><option value="fat">Fat</option></optgroup>
+              <optgroup label="Function"><option value="cbf">CBF (perfusion)</option><option value="bold">BOLD t-map</option><option value="cardiac">Cardiac cine</option></optgroup>
+              <optgroup label="Phase-derived"><option value="qsm">Susceptibility (QSM)</option><option value="temp">Temperature</option></optgroup>
+            </select>
           </div>
         </div>
         <canvas id="sideCanvas" class="square" width="640" height="640" aria-label="k-space, phase, tissue, ADC, FA or Dixon map"></canvas>
@@ -294,7 +328,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
   <!-- ======= explanation + stats ======= -->
   <section class="panel">
     <h2>Why the image looks like this</h2>
-    <p class="explain" id="explain" style="margin:0">Running the core…</p>
+    <div class="explain" id="explain">Running the core…</div>
   </section>
 
   <section class="panel">
@@ -315,7 +349,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
         </div>
         <div class="blochctl">
           <label class="check"><input type="checkbox" id="blochSpin" checked> slow auto-rotate</label>
-          <span class="t">drag canvas to orbit · click image voxel to change tissue</span>
+          <span class="t">drag to orbit</span>
         </div>
         <div class="selrow" style="margin-top:8px">
           <label for="probeSel">Probe tissue</label>
@@ -337,23 +371,6 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
     <p class="caption" id="seqCaption"></p>
   </section>
 
-  <!-- ======= protocol challenge game ======= -->
-  <section class="panel" id="gamePanel" aria-label="Protocol challenge game">
-    <div class="viewhead"><h2>🎯 Protocol challenge</h2>
-      <span class="chip scorechip" id="gameScore">free play</span></div>
-    <div class="gamehead">
-      <select id="gameSel" aria-label="Choose a challenge"></select>
-      <button class="primary" id="gameStart">Start challenge</button>
-      <button id="gameHintBtn">Hints</button>
-      <button id="gameStop" style="display:none">Stop — free play</button>
-    </div>
-    <p class="caption" id="gameBrief">Pick a clinical brief and hit every target by driving the console.
-      The checklist scores live from the same core numbers as the readouts above.</p>
-    <p class="caption" id="gameHint" style="display:none"></p>
-    <ul class="checklist" id="gameChecks"></ul>
-    <div class="winbanner" id="gameWin"></div>
-  </section>
-
   <!-- ======= contrast curves ======= -->
   <section class="panel">
     <div class="duo">
@@ -366,12 +383,16 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
         <canvas id="trCanvas" width="620" height="400" aria-label="Tissue signal versus repetition time"></canvas>
       </div>
     </div>
-    <div class="legend" id="curveLegend"></div>
     <p class="caption">The dashed marker is your current TE / TR. Where the curves separate, tissues contrast;
-      where they cross, contrast vanishes — that crossing is why protocol choice matters.</p>
+      where they cross, contrast vanishes — that crossing is why protocol choice matters.
+      Relaxation only: flow effects on blood are in the image, not in these curves.</p>
   </section>
+  <!-- ======= labs: one advanced module at a time ======= -->
+  <section class="panel" id="labs" aria-label="Advanced labs">
+  <div class="viewhead"><h2>Labs</h2><span class="caption" style="margin:0;min-height:0">Opening a lab switches its module on; many follow the probe tissue.</span></div>
+  <div class="labtabs" id="labTabs" role="tablist" aria-label="Labs"></div>
   <!-- ======= relaxometry mapping ======= -->
-  <section class="panel" aria-label="Relaxometry mapping">
+  <section class="lab" id="fitPanel" aria-label="Relaxometry mapping" hidden>
     <div class="viewhead"><h2>Relaxometry mapping — fit the probe tissue</h2>
       <select id="mapSel" aria-label="Mapping mode" style="width:auto;min-width:190px">
         <option value="0">Mapping off</option>
@@ -387,7 +408,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       protocols spend so long averaging.</p>
   </section>
   <!-- ======= MR fingerprinting ======= -->
-  <section class="panel" id="mrfPanel" aria-label="MR fingerprinting">
+  <section class="lab" id="mrfPanel" aria-label="MR fingerprinting" hidden>
     <div class="viewhead"><h2>MR fingerprinting — dictionary matching</h2>
       <label class="check"><input type="checkbox" id="mrfTgl"> fingerprinting on</label>
       <select id="mrfModelSel" aria-label="MRF signal model" style="width:auto;min-width:210px">
@@ -406,7 +427,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       T1/T2 and correlation.</p>
   </section>
   <!-- ======= MR spectroscopy ======= -->
-  <section class="panel" aria-label="MR spectroscopy">
+  <section class="lab" id="mrsPanel" aria-label="MR spectroscopy" hidden>
     <div class="viewhead"><h2>MR spectroscopy — single-voxel spectrum</h2>
       <label class="check"><input type="checkbox" id="mrsTgl"> spectroscopy on</label></div>
     <canvas id="mrsCanvas" width="1240" height="380" aria-label="Proton MR spectrum, ppm axis reversed"></canvas>
@@ -418,7 +439,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       Tumour pattern: choline up, NAA down, Cho/NAA ratio climbs. Linewidth follows your shim.</p>
   </section>
   <!-- ======= perfusion ======= -->
-  <section class="panel" aria-label="Perfusion">
+  <section class="lab" id="perfPanel" aria-label="Perfusion" hidden>
     <div class="viewhead"><h2>Perfusion — ASL &amp; DCE</h2>
       <select id="perfSel" aria-label="Perfusion mode" style="width:auto;min-width:210px">
         <option value="0">Perfusion off</option>
@@ -428,38 +449,38 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
     <canvas id="perfCanvas" width="1240" height="380" aria-label="DCE tissue enhancement curve versus arterial input function"></canvas>
     <p class="fitread" id="perfRead">ASL magnetically labels arterial blood water and subtracts label/control
       images to map cerebral blood flow with no contrast at all. DCE watches a gadolinium bolus leak into
-      tissue and fits K<sup>trans</sup> — leaky tumour vessels light up. CBF map is in the view tabs above.</p>
+      tissue and fits K<sup>trans</sup> — leaky tumour vessels light up. The CBF map is in the second view.</p>
     <p class="caption">Teal = tissue enhancement, amber = arterial input function (AIF). The gap between them
       is the pharmacokinetics: K<sup>trans</sup> (transfer into the extravascular space) and v<sub>e</sub>
       (how much space there is). ASL pays for its elegance with very low SNR — subtraction of two nearly
       identical images.</p>
   </section>
   <!-- ======= fMRI ======= -->
-  <section class="panel" aria-label="fMRI BOLD">
+  <section class="lab" id="fmriPanel" aria-label="fMRI BOLD" hidden>
     <div class="viewhead"><h2>fMRI — BOLD activation</h2>
       <label class="check"><input type="checkbox" id="fmriTgl"> fMRI on</label></div>
     <canvas id="fmriCanvas" width="1240" height="380" aria-label="BOLD signal time series with block design"></canvas>
     <p class="fitread" id="fmriRead">Turn fMRI on: a block-design task drives a patch of cortex, blood flow
       overshoots oxygen use, deoxyhaemoglobin falls, and T2* signal rises a percent or two — the BOLD effect.
-      The t-map is in the view tabs above.</p>
+      The t-map is in the second view.</p>
     <p class="caption">The haemodynamic response (HRF) lags the task blocks by ~5 s and undershoots after.
       Everything here is EPI, so distortion and ghosting apply — and try the <b>Motion slider</b>: head motion
       correlated with the task is fMRI's oldest confound and it eats the t-values alive.</p>
   </section>
   <!-- ======= QSM ======= -->
-  <section class="panel" id="qsmPanel" aria-label="Quantitative susceptibility mapping">
+  <section class="lab" id="qsmPanel" aria-label="Quantitative susceptibility mapping" hidden>
     <div class="viewhead"><h2>QSM — quantitative susceptibility mapping</h2>
       <label class="check"><input type="checkbox" id="qsmTgl"> QSM on</label></div>
     <p class="fitread" id="qsmRead">Turn QSM on: GRE phase is unwrapped to a field map, then the dipole
       kernel is inverted to recover tissue magnetic susceptibility — iron-rich nuclei go paramagnetic
-      (bright), calcification diamagnetic (dark). The map is in the view tabs above.</p>
+      (bright), calcification diamagnetic (dark). The map is in the second view.</p>
     <p class="caption">The dipole kernel is <b>1/3 − k<sub>z</sub>²/k²</b> in k-space, and it is exactly
       <b>zero on a cone at the magic angle 54.7°</b> to B<sub>0</sub>. Those spatial frequencies are simply
       not measured, so inversion is ill-posed: truncated (TKD) inversion leaves <b>streaking</b> along the
       cone, and every QSM algorithm is really a different bet on how to fill the missing cone.</p>
   </section>
   <!-- ======= cardiac ======= -->
-  <section class="panel" aria-label="Cardiac MRI">
+  <section class="lab" id="cardiacPanel" aria-label="Cardiac MRI" hidden>
     <div class="viewhead"><h2>Cardiac MRI — cine &amp; tagging</h2>
       <label class="check"><input type="checkbox" id="cardiacTgl"> cardiac on</label></div>
     <div class="sliders" style="margin:6px 0 2px">
@@ -473,7 +494,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       <button id="cardiacPlay" class="primary">▶ Play cine</button>
       <span class="t">ECG-gated frames assembled over many heartbeats — one phase per heartbeat segment</span>
     </div>
-    <p class="fitread" id="cardiacRead">Turn cardiac on and press Play: the cine frame (Cardiac cine tab)
+    <p class="fitread" id="cardiacRead">Turn cardiac on and press Play: the cine frame in the second view
       beats through the cycle, with a saturation <b>tagging grid</b> written into the myocardium so
       deformation — strain — can be measured, not just eyeballed.</p>
     <p class="caption">Ejection fraction comes from segmenting the blood pool at end-diastole and
@@ -481,7 +502,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       gating) and frames from different cycle positions get mixed — EF accuracy collapses.</p>
   </section>
   <!-- ======= CEST / MT ======= -->
-  <section class="panel" id="cestPanel" aria-label="CEST and magnetization transfer">
+  <section class="lab" id="cestPanel" aria-label="CEST and magnetization transfer" hidden>
     <div class="viewhead"><h2>CEST / MT — saturation transfer</h2>
       <label class="check"><input type="checkbox" id="cestTgl"> CEST on</label>
       <select id="cestModelSel" aria-label="CEST signal model" style="width:auto;min-width:210px">
@@ -501,7 +522,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       the <b>simple approximation</b> sums phenomenological Lorentzian dips. Flip the model select to compare.</p>
   </section>
   <!-- ======= low field ======= -->
-  <section class="panel" aria-label="Low-field MRI trade-offs">
+  <section class="lab" id="lowPanel" aria-label="Low-field MRI trade-offs" hidden>
     <div class="viewhead"><h2>Low-field / portable MRI — the B<sub>0</sub> trade</h2>
       <span class="chip" id="lowFieldChip">—</span></div>
     <p class="fitread" id="lowFieldRead">—</p>
@@ -511,7 +532,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       becomes an SNR negotiation. Drive the <b>Field strength</b> selector and watch the numbers move.</p>
   </section>
   <!-- ======= hyperpolarized 13C ======= -->
-  <section class="panel" aria-label="Hyperpolarized carbon-13">
+  <section class="lab" id="c13Panel" aria-label="Hyperpolarized carbon-13" hidden>
     <div class="viewhead"><h2>Hyperpolarized ¹³C — pyruvate kinetics</h2>
       <label class="check"><input type="checkbox" id="c13Tgl"> ¹³C on</label></div>
     <canvas id="c13Canvas" width="1240" height="380" aria-label="Pyruvate and lactate signal kinetics"></canvas>
@@ -524,19 +545,18 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       not an anatomical one.</p>
   </section>
   <!-- ======= MRgFUS ======= -->
-  <section class="panel" aria-label="MR-guided focused ultrasound">
+  <section class="lab" id="fusPanel" aria-label="MR-guided focused ultrasound" hidden>
     <div class="viewhead"><h2>MRgFUS — focused-ultrasound ablation</h2>
       <label class="check"><input type="checkbox" id="fusTgl"> FUS on</label></div>
     <p class="fitread" id="fusRead">Turn FUS on: a phased-array transducer focuses acoustic energy to a
-      millimetre-scale hot spot deep in tissue, and MRI watches the temperature live — the Temperature
-      tab shows the thermal lesion forming.</p>
+      millimetre-scale hot spot deep in tissue, and MRI watches the temperature live — the temperature map shows the thermal lesion forming.</p>
     <p class="caption"><b>PRF thermometry:</b> the proton resonance frequency shifts
       <b>−0.01 ppm/°C</b>, so phase images become thermometers. Damage is thermal dose —
       <b>CEM43</b>, equivalent minutes at 43 °C — and ~240 CEM43 is the classic ablation threshold:
       below it tissue recovers, above it coagulates.</p>
   </section>
   <!-- ======= slice profile / 2D vs 3D ======= -->
-  <section class="panel" id="slicePanel" aria-label="Slice selection">
+  <section class="lab" id="slicePanel" aria-label="Slice selection" hidden>
     <div class="viewhead"><h2>Slice selection — 2D multi-slice vs 3D slab</h2>
       <select id="sliceModeSel" aria-label="Slice mode" style="width:auto;min-width:210px">
         <option value="0">2D multi-slice</option>
@@ -577,6 +597,25 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       through-plane (structures shrink and shift toward the poles); the centre slice corresponds to the
       main image, and in 2D mode the crosstalk factor scales every slice.</p>
   </section>
+  </section>
+
+  <!-- ======= protocol challenge game ======= -->
+  <section class="panel" id="gamePanel" aria-label="Protocol challenge game">
+    <div class="viewhead"><h2>Protocol challenge</h2>
+      <span class="chip scorechip" id="gameScore">free play</span></div>
+    <div class="gamehead">
+      <select id="gameSel" aria-label="Choose a challenge"></select>
+      <button class="primary" id="gameStart">Start challenge</button>
+      <button id="gameHintBtn">Hints</button>
+      <button id="gameStop" style="display:none">Stop — free play</button>
+    </div>
+    <p class="caption" id="gameBrief">Pick a clinical brief and hit every target by driving the console.
+      The checklist scores live from the same core numbers as the readouts above.</p>
+    <p class="caption" id="gameHint" style="display:none"></p>
+    <ul class="checklist" id="gameChecks"></ul>
+    <div class="winbanner" id="gameWin"></div>
+  </section>
+
 </main>
 
 <aside>
@@ -626,10 +665,12 @@ const SEQ_SHORT = ["SE","GRE","IR","DWI","bSSFP","PC"];
 const PHANTOMS = ["Brain","Knee","Resolution grid","Abdomen"];
 const TISSUES = ["Air","Fat","White matter","Gray matter","CSF / fluid","Blood","Lesion / edema",
   "Bone / meniscus","Muscle / liver","Acute infarct","Cartilage / spleen"];
-const TISSUE_COLORS = ["#0b1220","#facc15","#38bdf8","#f472b6","#2563eb","#ef4444","#a3e635",
-  "#e7e5e4","#fb923c","#c084fc","#2dd4bf"];
+/* one colour per tissue everywhere; the six curve tissues use a palette
+   checked for colour-vision separation on this background */
+const TISSUE_COLORS = ["#0b1220","#d28e05","#338ced","#e76624","#00a888","#e24d8b","#0aac23",
+  "#e7e5e4","#9a5b3c","#c084fc","#7dd3fc"];
 const CURVE_NAMES = ["White matter","Gray matter","CSF","Fat","Blood","Lesion"];
-const CURVE_COLORS = ["#38bdf8","#f472b6","#60a5fa","#facc15","#ef4444","#a3e635"];
+const CURVE_COLORS = [2,3,4,1,5,6].map(i=>TISSUE_COLORS[i]);
 
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
@@ -664,8 +705,8 @@ const PRESETS = [
   ["MRS tumor spectrum",{mrs:1,te:144,probe:6}],
   ["Crossing fibres",  {seq:3,tr:5000,te:80,flip:90,b:1000,fatsat:1,tracts:1,crossing:1}],
   ["Plug-and-play R=4",{seq:0,tr:4000,te:95,flip:90,r:4,recon:4}],
-  ["DCE perfusion",    {perf:2}],
-  ["fMRI BOLD",        {fmri:1,epi:1}],
+  ["DCE perfusion",    {perf:2,probe:6}],
+  ["fMRI BOLD",        {seq:1,tr:2000,te:45,flip:75,fatsat:1,matrix:64,bw:1000,fmri:1,epi:1}],
   ["QSM iron map",     {seq:1,tr:600,te:25,flip:20,qsm:1}],
   ["Cardiac cine",     {cardiac:0}],
   ["CEST amide",       {cest:1,probe:6}],
@@ -692,7 +733,7 @@ const PRESET_TIPS={
  "FLAIR":"Inversion recovery with TI at the CSF null (~2.5 s): free fluid goes black so periventricular lesions stand out.",
  "STIR":"Inversion recovery with short TI (~170 ms) nulling fat by T1 — robust fat suppression even with uneven B0.",
  "GRE T2*":"Gradient echo, no refocusing pulse: decay follows T2*, so iron, air and metal bloom dark; inflow keeps blood bright.",
- "DWI b=1000":"Diffusion weighting: free water (CSF) is crushed, restricted water in acute infarct stays bright. Check the ADC tab.",
+ "DWI b=1000":"Diffusion weighting: free water (CSF) is crushed, restricted water in acute infarct stays bright. Check the ADC map.",
  "bSSFP":"Balanced steady-state free precession: signal ~T2/T1, fluid/blood blaze, superb SNR per time — but banding where B0 is off.",
  "Phase contrast":"Velocity becomes phase. VENC sets the wrap limit: too low and fast flow aliases as reverse flow.",
  "Post-gadolinium":"T1 spin echo + gadolinium + fat saturation: enhancing lesion and vessels brighten where contrast leaks.",
@@ -702,49 +743,58 @@ const PRESET_TIPS={
  "Compressed sensing R=4":"Random variable-density sampling makes aliasing noise-like; iterative wavelet thresholding (FISTA) removes it. Watch fine texture.",
  "Plug-and-play R=4":"Alternate exact data consistency with a denoiser prior — skeleton of learned recon. Watch whether the lesion survives.",
  "3D slab":"Excite a whole slab and phase-encode partitions: SNR grows as sqrt(Nz), scan time as Nz. See the slice panel.",
- "DTI direction":"Diffusion tensor: signal depends on gradient direction vs fibre orientation. Rotate the DTI angle slider; check FA/ADC tabs.",
+ "DTI direction":"Diffusion tensor: signal depends on gradient direction vs fibre orientation. Rotate the DTI angle slider; check FA/ADC maps.",
  "Tractography":"Streamlines follow the principal eigenvector through white matter. Colour: red left-right, green up-down, blue diagonal.",
  "Crossing fibres":"Where bundles cross, one tensor averages them and tracts turn wrong; the two-tensor model passes through. Toggle crossing to compare.",
  "MR fingerprinting":"Pseudo-random flip/TR train; each tissue's signal evolution is matched against a dictionary to read T1 and T2 at once.",
  "MRS tumor spectrum":"Single-voxel spectrum of the tumor: choline up, NAA down, lactate inverts at TE 144 ms. Change the probe tissue to compare.",
- "DCE perfusion":"Dynamic contrast-enhanced: gadolinium wash-in curves fitted with the Tofts model give Ktrans (leakiness). CBF tab shows ASL too.",
+ "DCE perfusion":"Dynamic contrast-enhanced: gadolinium wash-in curves fitted with the Tofts model give Ktrans (leakiness). The CBF map comes from ASL.",
  "fMRI BOLD":"Block-design task, double-gamma HRF, correlation t-map. Add motion and watch the activation dissolve.",
  "QSM iron map":"Quantitative susceptibility: phase -> field map -> dipole inversion. Iron bright (+ppb), calcification dark, myelin diamagnetic.",
  "Cardiac cine":"Short-axis cine with tagging grid. Press Play in the cardiac panel; EF, volumes and strain are read out.",
  "CEST amide":"Saturation-transfer Z-spectrum of the tumor: amide peak at 3.5 ppm gives MTRasym contrast without gadolinium.",
  "Low-field 0.55T":"Portable-scanner field: SNR ~0.37x of 1.5 T, 7.4x time to match, but SAR and susceptibility artifacts mostly vanish.",
  "Hyperpolarized 13C":"Pyruvate -> lactate kinetics in the tumor (Warburg). Signal is ~10,000x thermal but non-renewable — gone in a minute.",
- "MRgFUS ablation":"Focused ultrasound heats the lesion to ~61 C while PRF thermometry watches. Temperature tab shows the hot spot; CEM43 is the dose.",
+ "MRgFUS ablation":"Focused ultrasound heats the lesion to ~61 C while PRF thermometry watches. The temperature map shows the hot spot; CEM43 is the dose.",
  "Artifact demo":"Everything wrong at once: undersampling, motion, metal, chemical shift, noise, poor shim, low bandwidth. Fix them one at a time.",
 };
 const presetCatOf={};
 PRESET_CATS.forEach(([cat,names])=>names.forEach(n=>presetCatOf[n]=cat));
-const presetGroupEls={};
+const presetGroupEls={}, presetCatBtns={};
 PRESET_CATS.forEach(([cat])=>{
   const g=document.createElement("div"); g.className="presetgroup";
   g.setAttribute("role","group"); g.setAttribute("aria-label",cat+" presets");
-  const lab=document.createElement("span"); lab.className="plabel"; lab.textContent=cat;
-  g.appendChild(lab); $("presets").appendChild(g); presetGroupEls[cat]=g;
+  $("presets").appendChild(g); presetGroupEls[cat]=g;
+  const b=document.createElement("button"); b.className="cat"; b.textContent=cat;
+  b.addEventListener("click",()=>showPresetCat(cat));
+  $("presetBar").insertBefore(b,$("presetBar").querySelector(".spacer")); presetCatBtns[cat]=b;
 });
+function showPresetCat(cat){
+  PRESET_CATS.forEach(([c])=>{ presetGroupEls[c].hidden=c!==cat;
+    presetCatBtns[c].classList.toggle("active",c===cat);
+    presetCatBtns[c].setAttribute("aria-pressed",c===cat); });
+}
+showPresetCat(PRESET_CATS[0][0]);
 const presetBtns={};
 function applyPreset(name, overOverride){
   const entry=PRESETS.find(([n])=>n===name);
   const over=overOverride||(entry?entry[1]:{});
   const phantom=P.phantom, probe=over.probe!==undefined?over.probe:P.probe;
   P=Object.assign({},BASE,over,{phantom:phantom,probe:probe});
-  document.querySelectorAll("#presets button").forEach(b=>b.classList.remove("active"));
-  if(name&&presetBtns[name]) presetBtns[name].classList.add("active");
-  const setView=v=>{ sideView=v;
-    document.querySelectorAll(".tabs button").forEach(b=>
-      b.classList.toggle("active",b.dataset.view===v)); };
+  document.querySelectorAll(".presetgroup button").forEach(b=>b.classList.remove("active"));
+  if(name&&presetBtns[name]) { presetBtns[name].classList.add("active"); showPresetCat(presetCatOf[name]); }
+  stopAcquire(); stopCardiacPlay();
+  if(MODULE_VIEWS[sideView]||sideView==="fa") setView("kspace");
+  wl=null;
   if(over.perf) setView("cbf");
   if(over.fmri) setView("bold");
   if(over.qsm) setView("qsm");
   if(over.cardiac!==undefined&&over.cardiac>=0) setView("cardiac");
   if(over.fus) setView("temp");
   if(over.tracts) setView("fa");
+  const lab=LABS.find(l=>l.preset&&l.preset(over));
+  if(lab) showLab(lab.id);
   syncControls(); schedule(0);
-  return setView;
 }
 PRESETS.forEach(([name,over])=>{
   const btn=document.createElement("button");
@@ -759,7 +809,7 @@ PRESETS.forEach(([name,over])=>{
 /* key,label,min,max,step,unit,decimals,logScale */
 const SLIDERS = {
   sequence:[
-    ["tr","TR",3,10000,1,"ms",0,true],
+    ["tr","TR",5,10000,1,"ms",0,true],
     ["te","TE",2,300,0.5,"ms",1,true],
     ["ti","TI (inversion)",20,3000,5,"ms",0,true],
     ["flip","Flip angle",1,180,1,"°",0,false],
@@ -773,7 +823,7 @@ const SLIDERS = {
     ["nex","Averages (NEX)",1,4,1,"×",0,false],
   ],
   artifacts:[
-    ["r","Undersampling R",1,4,0.25,"×",2,false],
+    ["r","Undersampling R",1,4,1,"×",0,false],
     ["motion","Motion",0,1,0.01,"",2,false],
     ["noise","Noise",0,10,0.1,"%",1,false],
     ["chem","Chemical shift",0,1,0.01,"×",2,false],
@@ -790,7 +840,7 @@ const SLIDER_TIPS={
  ti:"Inversion time (inversion recovery only): delay after the 180-degree pulse. TI at a tissue's null (CSF ~2500 ms, fat ~170 ms at 1.5 T) erases that tissue — FLAIR/STIR.",
  flip:"Excitation flip angle. GRE/bSSFP/phase-contrast use small flips for speed; the Ernst angle maximises GRE signal for a given TR/T1 (see readouts).",
  b:"Diffusion weighting strength (DWI only). b=0 is T2-like; b=1000 s/mm2 crushes free water, restricted infarct stays bright; higher b, more diffusion contrast, less SNR.",
- dti:"Direction of the diffusion gradient (DWI only). Signal drops most when the gradient aligns with fibres — rotate it and watch white matter change; FA tab summarises anisotropy.",
+ dti:"Direction of the diffusion gradient (DWI only). Signal drops most when the gradient aligns with fibres — rotate it and watch white matter change; the FA map summarises anisotropy.",
  venc:"Velocity encoding (phase contrast only): the velocity that maps to 180 degrees of phase. Set just above peak flow — too low wraps, too high wastes sensitivity.",
  fov:"Field of view. Smaller FOV = smaller voxels (finer detail, less SNR); anatomy outside the FOV wraps around (aliasing).",
  bw:"Receiver bandwidth per pixel. Higher bandwidth shrinks chemical-shift displacement and distortion but admits more noise (SNR falls as sqrt).",
@@ -799,10 +849,10 @@ const SLIDER_TIPS={
  motion:"Patient motion during the scan. Cartesian: coherent ghosts along phase-encode. Radial/spiral: blur/streaks instead — try the Artifact rescue challenge.",
  noise:"Thermal noise level in k-space. Everything trades against this: voxel size, bandwidth, NEX, field strength, acceleration.",
  chem:"Chemical-shift displacement strength: fat resonates ~3.5 ppm off water and is misread as position along frequency-encode. Raise bandwidth or fat-sat to shrink it.",
- metal:"Metal / susceptibility source warping B0 locally: signal pile-up, voids, bent geometry. Worst on GRE/bSSFP/EPI, partly refocused by spin echo.",
+ metal:"Metal / susceptibility source warping B0 locally: signal pile-up, voids, bent geometry. Worst on GRE/bSSFP/EPI. Spin echo recovers the lost signal but not the distortion along readout; raise bandwidth for that.",
  flow:"Blood flow velocity scale. Fast inflow brightens GRE/bSSFP; spin echo washes flowing blood out (flow void); phase contrast encodes it.",
  gd:"Gadolinium dose: shortens T1 where it leaks or pools, brightening enhancing lesion/vessels on T1 weighting. Combine with fat saturation.",
- pf:"Partial Fourier: acquire only this fraction of k-space, rebuild the rest from conjugate symmetry. Faster, slightly softer, assumes well-behaved phase.",
+ pf:"Partial Fourier: acquire only this fraction of k-space, rebuild the rest from conjugate symmetry. Faster, lower SNR, and it assumes slowly varying phase.",
  shim:"B0 inhomogeneity (poor shimming): off-resonance across the image — bSSFP banding, EPI distortion, fat-sat and Dixon failures all get worse.",
 };
 const SELECT_TIPS={
@@ -815,7 +865,7 @@ const SELECT_TIPS={
 };
 const TOGGLE_TIPS={
  epiTgl:"Echo-planar readout: whole k-space in one echo train. Very fast (DWI/fMRI workhorse) but Nyquist ghost + distortion near air/sinuses.",
- dixonTgl:"Two-point Dixon: in/opposed-phase echoes separate water-only and fat-only images instead of saturating fat. Watch for swaps near metal (Water/Fat tabs).",
+ dixonTgl:"Two-point Dixon: in/opposed-phase echoes separate water-only and fat-only images instead of saturating fat. Watch for swaps near metal (Water/Fat maps).",
  tractsTgl:"Overlay diffusion tractography streamlines on the FA map: seeded in white matter, following the principal eigenvector, stopping where FA collapses.",
  crossingTgl:"Two-tensor crossing model: keeps both fibre orientations where bundles cross, so streamlines pass through instead of turning into the wrong bundle.",
  fatsatTgl:"Spectral fat saturation: pre-saturate the fat resonance before excitation. Removes fat signal and its chemical-shift ghost; fails where B0 shifts fat off-band.",
@@ -826,7 +876,7 @@ function sliderPos(cfg,v){
   return log ? 1000*(Math.log(clamp(v,min,max))-Math.log(min))/(Math.log(max)-Math.log(min)) : v;
 }
 function sliderVal(cfg,pos){
-  const [,,min,max,step,,,,log]=cfg;
+  const [,,min,max,step,,,log]=cfg;
   let v = log ? Math.exp(Math.log(min)+(pos/1000)*(Math.log(max)-Math.log(min))) : +pos;
   if(step>=1) v=Math.round(v/step)*step;
   else if(log) v=Math.round(v*2)/2;
@@ -840,7 +890,15 @@ function makeSlider(cfg){
   const inp=document.createElement("input"); inp.type="range"; inp.id="sl_"+key;
   if(log){ inp.min=0; inp.max=1000; inp.step=1; }
   else { inp.min=min; inp.max=max; inp.step=step; }
-  const out=document.createElement("output");
+  const out=document.createElement("input"); out.type="text"; out.className="num";
+  out.inputMode="decimal"; out.setAttribute("aria-label",label+" value");
+  out.addEventListener("focus",()=>out.select());
+  out.addEventListener("keydown",ev=>{ if(ev.key==="Enter") out.blur(); });
+  out.addEventListener("change",()=>{
+    const v=parseFloat(out.value.replace(",","."));
+    if(isFinite(v)){ P[key]=clamp(key==="r"||key==="nex"?Math.round(v):v,min,max); clearPresetActive(); schedule(0); }
+    refreshSlider(key);
+  });
   row.append(lab,inp,out);
   sliderEls[key]={input:inp,output:out,cfg:cfg,row:row,unit:unit,dec:dec};
   inp.addEventListener("input",()=>{
@@ -852,10 +910,10 @@ function makeSlider(cfg){
 function refreshSlider(key){
   const s=sliderEls[key]; if(!s) return;
   s.input.value=sliderPos(s.cfg,P[key]);
-  s.output.textContent=fmt(P[key],s.dec)+(s.unit?" "+s.unit:"");
+  s.output.value=fmt(P[key],key==="te"&&P[key]>=100?0:s.dec)+(s.unit?" "+s.unit:"");
 }
 function clearPresetActive(){
-  document.querySelectorAll("#presets button").forEach(b=>b.classList.remove("active"));
+  document.querySelectorAll(".presetgroup button").forEach(b=>b.classList.remove("active"));
 }
 function makeSelect(label,id,options,onchange){
   const row=document.createElement("div"); row.className="selrow";
@@ -952,7 +1010,7 @@ function buildControls(){
     "<span style='color:#60a5fa'><b>blue</b></span> diagonal/through-plane.";
   $("epiCaption").innerHTML="Single-shot echo train: the whole of k-space in one TR — very fast, but "+
     "<b>Nyquist ghosting</b> and geometric <b>distortion near air</b> come with it.";
-  $("dixonCaption").innerHTML="In/opposed-phase echoes separate <b>water and fat images</b> (see the Water/Fat tabs) "+
+  $("dixonCaption").innerHTML="In/opposed-phase echoes separate <b>water and fat images</b> (see the Water/Fat maps) "+
     "instead of saturating fat — watch for water–fat swaps where B<sub>0</sub> is warped, e.g. near metal.";
 
   const trow=document.createElement("div"); trow.className="togglerow";
@@ -982,7 +1040,7 @@ function applySeqRules(){
   };
   Object.keys(relevant).forEach(k=>{
     const s=sliderEls[k]; if(!s) return;
-    s.input.disabled=!relevant[k];
+    s.input.disabled=s.output.disabled=!relevant[k];
     s.row.classList.toggle("off",!relevant[k]);
     s.row.dataset.tip=relevant[k]?(s.row.dataset.tipBase||""):
       "Not used by "+SEQ_NAMES[P.seq]+" — switch sequence to enable this control.";
@@ -1062,7 +1120,7 @@ function syncControls(){
 }
 
 /* ================= core: WASM or desktop HTTP ================= */
-let wasm=null, wasmReady=false, desktopMode=false, runSeq=0, D=null;
+let coreCall=null, desktopMode=false, D=null;
 function setStatus(txt,err){
   $("statusTxt").textContent=txt;
   $("statusPill").classList.toggle("err",!!err);
@@ -1072,69 +1130,124 @@ function showBanner(msg){
   if(msg){ b.textContent=msg; b.classList.add("show"); }
   else b.classList.remove("show");
 }
+/* The core runs in a worker so a slow protocol (256 matrix, MRF, 3D slab)
+   never freezes the page; if workers are blocked it runs inline. */
+function workerMain(){
+  let mod=null, ex=null;
+  const boot=async()=>{ ex=(await WebAssembly.instantiate(mod,{})).exports; };
+  self.onmessage=async ev=>{
+    try{
+      if(ev.data.bytes){ mod=await WebAssembly.compile(ev.data.bytes); await boot(); self.postMessage({ready:true}); return; }
+      if(!ex) await boot();
+      const ptr=ex.mri_sim.apply(null,ev.data.args), len=ex.mri_len();
+      const out=new Float64Array(ex.memory.buffer,ptr,len).slice();
+      self.postMessage({flat:out},[out.buffer]);
+    }catch(e){ ex=null; self.postMessage({error:String(e)}); }   /* a trap poisons the instance */
+  };
+}
+function workerCore(bytes){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(new Blob(["("+workerMain+")()"],{type:"text/javascript"}));
+    const w=new Worker(url); let waiting=null;
+    const timer=setTimeout(()=>reject(new Error("worker timeout")),8000);
+    w.onerror=e=>{ clearTimeout(timer); reject(e); if(waiting){ waiting.no(e); waiting=null; } };
+    w.onmessage=ev=>{
+      if(ev.data.ready){ clearTimeout(timer); URL.revokeObjectURL(url);
+        resolve(args=>new Promise((ok,no)=>{ waiting={ok:ok,no:no}; w.postMessage({args:args}); })); return; }
+      if(!waiting){ clearTimeout(timer); reject(new Error(ev.data.error)); return; }
+      const cb=waiting; waiting=null;
+      if(ev.data.flat) cb.ok(ev.data.flat); else cb.no(new Error(ev.data.error));
+    };
+    w.postMessage({bytes:bytes});
+  });
+}
+async function inlineCore(bytes){
+  const mod=await WebAssembly.compile(bytes);
+  let ex=(await WebAssembly.instantiate(mod,{})).exports;
+  return async args=>{
+    try{
+      const ptr=ex.mri_sim.apply(null,args), len=ex.mri_len();
+      return new Float64Array(ex.memory.buffer,ptr,len).slice();
+    }catch(e){ ex=(await WebAssembly.instantiate(mod,{})).exports; throw e; }
+  };
+}
+async function desktopCore(args){
+  const resp=await fetch("/api/sim?"+ORDER.map((k,i)=>k+"="+encodeURIComponent(args[i])).join("&"));
+  if(!resp.ok) throw new Error("HTTP "+resp.status);
+  return new Float64Array(await resp.arrayBuffer());
+}
 async function initCore(){
   if(WASM_B64.indexOf("__")!==0){
     try{
       const bin=atob(WASM_B64), bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-      const res=await WebAssembly.instantiate(bytes,{});
-      wasm=res.instance.exports; wasmReady=true;
-      setStatus("Rust · WebAssembly");
+      try{ coreCall=await workerCore(bytes); }catch(e){ coreCall=await inlineCore(bytes); }
     }catch(e){
       setStatus("WASM failed to load",true);
       showBanner("The embedded WebAssembly core could not start in this browser. "+
         "Try a current desktop browser, or run the offline Windows build instead.");
       return;
     }
-  }else{
-    desktopMode=true;
-    setStatus("Rust · desktop app");
-  }
+  }else{ desktopMode=true; coreCall=desktopCore; }
   schedule(0);
 }
-let debounceTimer=null;
+/* one run at a time, latest parameters win */
+let debounceTimer=null, coreBusy=false, coreDirty=false;
 function schedule(ms){
   if(debounceTimer) clearTimeout(debounceTimer);
   debounceTimer=setTimeout(run,ms===undefined?60:ms);
 }
 async function run(){
-  if(!wasmReady&&!desktopMode) return;          /* initCore will trigger the first run */
-  const id=++runSeq;
-  const args=ORDER.map(k=>+P[k]);
-  let flat=null;
-  try{
-    if(wasmReady){
-      const ptr=wasm.mri_sim.apply(null,args);
-      const len=wasm.mri_len();
-      /* re-read .buffer every call: memory may have grown during mri_sim */
-      flat=new Float64Array(wasm.memory.buffer,ptr,len).slice();
-    }else{
-      const qs=ORDER.map((k,i)=>k+"="+encodeURIComponent(args[i])).join("&");
-      const resp=await fetch("/api/sim?"+qs);
-      if(!resp.ok) throw new Error("HTTP "+resp.status);
-      const json=await resp.json();
-      flat=Float64Array.from(json.data);
-    }
-  }catch(e){
-    if(id!==runSeq) return;
+  if(!coreCall) return;          /* initCore will trigger the first run */
+  if(coreBusy){ coreDirty=true; return; }
+  coreBusy=true; coreDirty=false;
+  const args=ORDER.map(k=>+P[k]), slow=setTimeout(()=>setStatus("computing…"),250);
+  let flat=null, t0=performance.now();
+  try{ flat=await coreCall(args); }catch(e){ flat=null; }
+  clearTimeout(slow); coreBusy=false;
+  if(flat&&flat.length>=64){
+    showBanner(null);
+    setStatus((desktopMode?"Rust · desktop":"Rust · WASM")+" · "+fmt(performance.now()-t0,0)+" ms");
+    parseAndRender(flat); saveHash();
+  }else{
     setStatus(desktopMode?"desktop core unreachable":"core error",true);
     showBanner(desktopMode
       ? "Could not reach the desktop core at /api/sim. Start the MRI desktop app and open this page from it, "+
         "or use the WebAssembly build, which runs entirely in the browser."
       : "The simulation core returned an error for these parameters. Try a preset to return to a known-good protocol.");
-    return;
   }
-  if(id!==runSeq||!flat||flat.length<64) return;   /* stale response */
-  showBanner(null);
-  setStatus(wasmReady?"Rust · WebAssembly":"Rust · desktop app");
-  parseAndRender(flat);
+  if(coreDirty) run();
+}
+
+/* ---- protocol in the URL: only what differs from the default ---- */
+function saveHash(){
+  if(acqAnim||cardiacPlaying) return;
+  const q=ORDER.filter(k=>P[k]!==BASE[k]).map(k=>k+"="+(+(+P[k]).toFixed(4)));
+  if(sideView!=="kspace") q.push("view="+sideView);
+  try{ history.replaceState(null,"",q.length?"#"+q.join("&"):location.pathname+location.search); }catch(e){}
+}
+function loadHash(){
+  const q=new URLSearchParams(location.hash.slice(1)); let any=false;
+  const range={}; Object.values(SLIDERS).flat().forEach(c=>range[c[0]]=[c[2],c[3]]);
+  const lists={matrix:[64,128,256],b0:[0.55,1.5,3,7],seq:[0,1,2,3,4,5],phantom:[0,1,2,3],traj:[0,1,2],recon:[0,1,2,3,4],
+    map:[0,1,2,3],perf:[0,1,2]};
+  Object.assign(range,{kkeep:[0.1,1],acq:[0.02,1],slices:[1,24],gap:[0,100],cardiac:[-1,1],probe:[0,10]});
+  q.forEach((raw,k)=>{
+    const v=parseFloat(raw);
+    if(ORDER.indexOf(k)<0||!isFinite(v)) return;
+    if(lists[k]){ if(lists[k].indexOf(v)<0) return; P[k]=v; }
+    else P[k]=range[k]?clamp(v,range[k][0],range[k][1]):(v?1:0);
+    any=true;
+  });
+  const v=q.get("view"); if(v&&VIEWS.indexOf(v)>=0) setView(v);
+  return any;
 }
 function parseAndRender(flat){
   const n=Math.round(flat[0])||Math.round(P.matrix), nn=n*n;
   let o=64;
   const take=len=>{const s=flat.subarray(o,o+len);o+=len;
     if(s.length<len){const t=new Float64Array(len);t.set(s);return t;} return s;};
-  D={h:flat.subarray(0,64),n:n,
+  D={h:flat.subarray(0,64),n:n,wi:null,
      img:take(nn),ksp:take(nn),phase:take(nn),tissue:take(nn),
      xTe:take(64),curvesTe:take(6*64),xTr:take(64),curvesTr:take(6*64),
      bloch:take(256*4),sig:take(256*2),table:take(11*6),
@@ -1158,18 +1271,20 @@ function ctx2d(canvas,w,h){
   return ctx;
 }
 const off=document.createElement("canvas");
-function blit(canvas,fillPixel){
-  /* fillPixel(i) -> [r,g,b]; builds n×n offscreen, scales up smoothly */
-  const n=D.n; off.width=n; off.height=n;
-  const octx=off.getContext("2d");
-  const im=octx.createImageData(n,n), d=im.data;
+function paint(n,fillPixel){
+  /* fillPixel(i) -> [r,g,b] into the n×n offscreen */
+  off.width=n; off.height=n;
+  const octx=off.getContext("2d"), im=octx.createImageData(n,n), d=im.data;
   for(let i=0;i<n*n;i++){
     const c=fillPixel(i), j=i*4;
     d[j]=c[0]; d[j+1]=c[1]; d[j+2]=c[2]; d[j+3]=255;
   }
   octx.putImageData(im,0,0);
+}
+function blit(canvas,fillPixel,crisp){
+  paint(D.n,fillPixel);
   const ctx=ctx2d(canvas,640,640);
-  ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
+  ctx.imageSmoothingEnabled=!crisp; ctx.imageSmoothingQuality="high";
   ctx.fillStyle="#02060c"; ctx.fillRect(0,0,640,640);
   ctx.drawImage(off,0,0,640,640);
   return ctx;
@@ -1189,39 +1304,110 @@ function gradient(stops){
 }
 const inferno=gradient([[0,[2,4,12]],[0.25,[66,20,104]],[0.5,[164,44,96]],
   [0.72,[232,110,40]],[0.9,[250,196,80]],[1,[252,255,220]]]);
-const diverging=gradient([[0,[37,84,196]],[0.5,[240,244,248]],[1,[210,44,52]]]);
+const diverging=gradient([[0,[37,84,196]],[0.5,[225,228,232]],[1,[210,44,52]]]);
+const darkDiverging=gradient([[0,[120,175,255]],[0.25,[44,98,200]],[0.5,[22,26,33]],[0.75,[196,52,48]],[1,[255,160,140]]]);
 const tissueRGB=TISSUE_COLORS.map(hex=>[1,3,5].map(i=>parseInt(hex.substr(i,2),16)));
 
 let winHi=1, probeXY=null, sideView="kspace";
-function computeWindow(){
-  const sorted=Float64Array.from(D.img).sort();
-  winHi=sorted[Math.min(sorted.length-1,Math.floor(0.99*sorted.length))]||1;
-  if(!(winHi>0)) winHi=1;
+let wl=null;                               /* {lo,hi} as fractions of the auto window */
+let pinned=null, cmpMode="off", wipeX=0.5;
+function pct99(a){
+  const t=Float64Array.from(a).sort(); return t[Math.floor(0.99*(t.length-1))]||0;
 }
-function drawImage(){
-  const ctx=blit($("imgCanvas"),i=>{
-    const v=clamp(D.img[i]/winHi,0,1), g=Math.pow(v,0.92)*255;
-    return [g*0.93,g*0.98,Math.min(255,g*1.05+4)];   /* faint blue-grey scanner tint */
-  });
-  if(P.tracts&&D.tract) drawTracts(ctx);
-  /* orientation ticks */
-  ctx.fillStyle="rgba(230,238,247,.75)"; ctx.font="600 15px system-ui,sans-serif";
-  ctx.textAlign="center";
-  ctx.fillText("A",320,22); ctx.fillText("P",320,630);
-  ctx.fillText("R",18,326); ctx.fillText("L",622,326);
-  ctx.textAlign="left"; ctx.fillStyle="rgba(143,166,189,.9)"; ctx.font="13px system-ui,sans-serif";
-  ctx.fillText(SEQ_SHORT[P.seq]+"  TR "+fmt(P.tr,0)+"  TE "+fmt(P.te,P.te<10?1:0)+
-    (P.seq===2?"  TI "+fmt(P.ti,0):"")+(P.seq===3?"  b="+fmt(P.b,0):""),14,624);
-  if(probeXY){
-    const x=(probeXY[0]+0.5)/D.n*640, y=(probeXY[1]+0.5)/D.n*640;
-    ctx.strokeStyle="#22d3ee"; ctx.lineWidth=1.6;
-    ctx.beginPath(); ctx.arc(x,y,11,0,Math.PI*2); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x-17,y); ctx.lineTo(x-6,y); ctx.moveTo(x+6,y); ctx.lineTo(x+17,y);
-    ctx.moveTo(x,y-17); ctx.lineTo(x,y-6); ctx.moveTo(x,y+6); ctx.lineTo(x,y+17);
-    ctx.stroke();
+function computeWindow(){ winHi=pct99(D.img); if(!(winHi>0)) winHi=1; }
+function gray(v){                          /* window/level, then a faint blue scanner tint */
+  const lo=wl?wl.lo:0, hi=wl?wl.hi:1;
+  const g=Math.pow(clamp((v-lo)/(hi-lo),0,1),0.92)*255;
+  return [g*0.93,g*0.98,Math.min(255,g*1.05+4)];
+}
+function under(i){ const g=Math.pow(clamp(D.img[i]/winHi,0,1),0.92)*150; return [g*0.93,g*0.98,g*1.05+4]; }
+function colorbar(ctx,fn,lo,hi,unit){
+  /* fn(v) -> rgb for a value on [lo,hi] */
+  const x=604,y=64,w=12,h=220;
+  ctx.fillStyle="rgba(2,6,12,.72)"; ctx.fillRect(x-56,y-32,w+66,h+46);
+  for(let k=0;k<h;k++){
+    const c=fn(hi-(hi-lo)*k/(h-1)); ctx.fillStyle="rgb("+c.map(q=>q|0).join(",")+")"; ctx.fillRect(x,y+k,w,1.6);
   }
+  ctx.fillStyle="#e6eef7"; ctx.font="12.5px system-ui,sans-serif"; ctx.textAlign="right";
+  for(let k=0;k<=4;k++){
+    const v=hi-(hi-lo)*k/4; ctx.fillText(fmt(v,Math.abs(hi-lo)<8?1:0),x-6,y+h*k/4+4);
+  }
+  ctx.fillStyle="#9db2c7"; ctx.fillText(unit,x+w,y-15); ctx.textAlign="left";
 }
+const protoLabel=()=>SEQ_SHORT[P.seq]+"  TR "+fmt(P.tr,0)+"  TE "+fmt(P.te,P.te<10?1:0)+
+    (P.seq===2?"  TI "+fmt(P.ti,0):"")+(P.seq===3?"  b="+fmt(P.b,0):"");
+const ORIENT=[["A","P","R","L"],["S","I","A","P"],null,["A","P","R","L"]];
+function drawImage(){
+  const canvas=$("imgCanvas"), cmp=pinned&&cmpMode!=="off"; let ctx;
+  const signed=v=>darkDiverging(0.5+0.5*v);
+  if(cmp&&cmpMode==="diff"){
+    const m=pinned.n, n=D.n; let d2=0, s2=0;
+    ctx=blit(canvas,i=>{
+      const x=i%n, y=(i/n)|0, a=pinned.img[Math.floor((y+0.5)*m/n)*m+Math.floor((x+0.5)*m/n)];
+      const d=D.img[i]-a; d2+=d*d; s2+=a*a; return signed(2*d/pinned.winHi);
+    });
+    colorbar(ctx,v=>signed(v/50),-50,50,"% of A");
+    D.diffRms=100*Math.sqrt(d2/Math.max(s2,1e-12));
+  }else ctx=blit(canvas,i=>gray(D.img[i]/winHi));
+  if(cmp&&cmpMode==="wipe"){
+    const X=wipeX*640, cur=D.n;
+    ctx.save(); ctx.beginPath(); ctx.rect(0,0,X,640); ctx.clip();
+    paint(pinned.n,i=>gray(pinned.img[i]/pinned.winHi)); ctx.drawImage(off,0,0,640,640);
+    ctx.restore();
+    ctx.fillStyle="#fbbf24"; ctx.fillRect(X-1,0,2,640);
+    ctx.beginPath(); ctx.arc(X,320,9,0,7); ctx.fill();
+  }
+  if(P.tracts&&D.tract&&!cmp) drawTracts(ctx);
+  ctx.shadowColor="#000"; ctx.shadowBlur=4;
+  const o=ORIENT[P.phantom];
+  if(o){
+    ctx.fillStyle="rgba(230,238,247,.8)"; ctx.font="600 15px system-ui,sans-serif"; ctx.textAlign="center";
+    ctx.fillText(o[0],320,22); ctx.fillText(o[1],320,630); ctx.fillText(o[2],16,326); ctx.fillText(o[3],624,326);
+  }
+  ctx.font="13px system-ui,sans-serif"; ctx.fillStyle="rgba(195,210,226,.95)"; ctx.textAlign="left";
+  if(cmp){
+    ctx.fillText("A  "+pinned.label,14,26);
+    ctx.textAlign="right"; ctx.fillText("B  "+protoLabel(),cmpMode==="diff"?540:626,26);
+    ctx.textAlign="left";
+    if(cmpMode==="diff") ctx.fillText("RMS difference "+fmt(D.diffRms,1)+"% of A · red: B brighter",14,624);
+  }else{
+    ctx.fillText(protoLabel(),14,624);
+    ctx.textAlign="right"; ctx.fillText(P.traj?"non-Cartesian":"phase ↕  freq ↔",626,624); ctx.textAlign="left";
+  }
+  ctx.shadowBlur=0;
+  drawProbeMark(ctx);
+  $("wlOut").textContent=wl?"W "+fmt((wl.hi-wl.lo)*100,0)+"% · L "+fmt((wl.hi+wl.lo)*50,0)+"%":"drag image: W/L";
+}
+function drawProbeMark(ctx){
+  if(!probeXY) return;
+  const x=(probeXY[0]+0.5)/D.n*640, y=(probeXY[1]+0.5)/D.n*640;
+  ctx.strokeStyle="#22d3ee"; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.arc(x,y,11,0,Math.PI*2);
+  ctx.moveTo(x-17,y); ctx.lineTo(x-6,y); ctx.moveTo(x+6,y); ctx.lineTo(x+17,y);
+  ctx.moveTo(x,y-17); ctx.lineTo(x,y-6); ctx.moveTo(x,y+6); ctx.lineTo(x,y+17);
+  ctx.stroke();
+}
+function updatePinUi(){
+  $("pinBtn").textContent=pinned?"Unpin A":"Pin as A";
+  $("cmpSel").disabled=!pinned; $("cmpSel").value=cmpMode;
+}
+$("pinBtn").addEventListener("click",()=>{
+  if(!D) return;
+  if(pinned){ pinned=null; cmpMode="off"; }
+  else{ pinned={img:Float64Array.from(D.img),n:D.n,winHi:winHi,label:protoLabel(),h:Float64Array.from(D.h)}; cmpMode="wipe"; wipeX=0.5; }
+  updatePinUi(); drawImage(); renderStats();
+});
+$("cmpSel").addEventListener("change",ev=>{ cmpMode=ev.target.value; if(D) drawImage(); });
+$("wlReset").addEventListener("click",()=>{ wl=null; if(D) drawImage(); });
+$("pngBtn").addEventListener("click",()=>{
+  const a=$("imgCanvas"), b=$("sideCanvas"), c=document.createElement("canvas");
+  c.width=a.width+b.width+16; c.height=a.height;
+  const x=c.getContext("2d"); x.fillStyle="#02060c"; x.fillRect(0,0,c.width,c.height);
+  x.drawImage(a,0,0); x.drawImage(b,a.width+16,0);
+  c.toBlob(bl=>{ const l=document.createElement("a"); l.href=URL.createObjectURL(bl); l.download="mri-simulator.png"; l.click();
+    setTimeout(()=>URL.revokeObjectURL(l.href),2000); });
+});
+const T_THR=3;                              /* displayed BOLD threshold */
 function drawTracts(ctx){
   ctx.lineWidth=1.7; ctx.lineCap="round"; ctx.lineJoin="round";
   for(let sIdx=0;sIdx<200;sIdx++){
@@ -1242,53 +1428,67 @@ function drawTracts(ctx){
     ctx.stroke();
   }
 }
+const VIEWS=["kspace","phase","tissue","adc","fa","water","fat","cbf","bold","qsm","cardiac","temp"];
+/* maps computed only while their module runs: picking the map starts it */
+const MODULE_VIEWS={cbf:["perf",1,"perfPanel"],bold:["fmri",1,"fmriPanel"],qsm:["qsm",1,"qsmPanel"],
+  cardiac:["cardiac",0,"cardiacPanel"],temp:["fus",1,"fusPanel"]};
+const moduleOn=k=>k==="cardiac"?P.cardiac>=0:!!P[k];
+function setView(v){
+  sideView=v;
+  document.querySelectorAll(".tabs button").forEach(b=>{
+    b.classList.toggle("active",b.dataset.view===v); b.setAttribute("aria-pressed",b.dataset.view===v); });
+  const sel=$("mapViewSel"), isMap=!["kspace","phase","tissue"].includes(v);
+  sel.value=isMap?v:""; sel.classList.toggle("active",isMap);
+}
 function drawSide(){
   const cap=$("sideCaption"), legend=$("tissueLegend");
   legend.style.display = sideView==="tissue" ? "flex" : "none";
   if(sideView==="kspace"){
-    $("sideTitle").textContent="k-space (log magnitude)";
-    const ctx=blit($("sideCanvas"),i=>inferno(Math.pow(clamp(D.ksp[i],0,1),0.8)));
+    $("sideTitle").textContent="k-space";
+    const ctx=blit($("sideCanvas"),i=>inferno(Math.pow(clamp(D.ksp[i],0,1),0.8)),true);
     /* DC crosshair + centre/periphery annotation */
     ctx.strokeStyle="rgba(34,211,238,.85)"; ctx.lineWidth=1.4;
     ctx.setLineDash([6,6]);
+    ctx.globalAlpha=.45;
     ctx.beginPath(); ctx.moveTo(320,0); ctx.lineTo(320,640);
     ctx.moveTo(0,320); ctx.lineTo(640,320); ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.setLineDash([]); ctx.globalAlpha=1; ctx.shadowColor="#000"; ctx.shadowBlur=5;
     ctx.strokeStyle="rgba(251,191,36,.8)";
     ctx.beginPath(); ctx.arc(320,320,86,0,Math.PI*2); ctx.stroke();
     ctx.strokeStyle="rgba(167,139,250,.55)";
     ctx.beginPath(); ctx.arc(320,320,292,0,Math.PI*2); ctx.stroke();
     ctx.font="600 15px system-ui,sans-serif"; ctx.textAlign="center";
     ctx.fillStyle="#fde68a";
-    ctx.fillText("CENTRE = contrast",320,300);
+    ctx.fillText("CENTRE = contrast",320,226);
     ctx.fillStyle="#c4b5fd";
     ctx.fillText("EDGES = fine detail",320,42);
-    ctx.fillStyle="rgba(230,238,247,.85)"; ctx.font="13px system-ui,sans-serif";
-    ctx.fillText("DC (zero frequency)",320,344);
-    ctx.textAlign="left";
+    ctx.textAlign="left"; ctx.shadowBlur=0;
     cap.innerHTML="Every point here is a spatial-frequency wave spread over the <b>whole image</b> — "+
       "the bright centre carries overall brightness and tissue contrast, the faint periphery carries edges and detail. "+
       "The image on the left is the inverse Fourier transform of exactly this array.";
   }else if(sideView==="phase"){
     $("sideTitle").textContent="Phase map";
-    blit($("sideCanvas"),i=>{
-      const m=clamp(D.img[i]/(0.18*winHi),0,1);
+    const ctx=blit($("sideCanvas"),i=>{
+      const m=clamp(D.img[i]/(0.15*winHi)-0.4,0,1);
       const c=diverging((clamp(D.phase[i],-Math.PI,Math.PI)+Math.PI)/(2*Math.PI));
       return [c[0]*m+4,c[1]*m+8,c[2]*m+14];
     });
+    colorbar(ctx,v=>diverging((v+180)/360),-180,180,"degrees");
     cap.innerHTML="Phase (blue −π → red +π), dimmed where there is no signal. Smooth ramps come from "+
       "<b>B<sub>0</sub> inhomogeneity and flow</b>; sharp wraps (red touching blue) mean phase exceeded ±π — "+
       "the basis of phase-contrast velocity encoding and a warning sign for aliasing.";
   }else if(sideView==="adc"){
-    $("sideTitle").textContent="ADC map (×10⁻³ mm²/s)";
-    blit($("sideCanvas"),i=>{const g=clamp(D.adc[i]/3,0,1)*255;return [g,g,g];});
+    $("sideTitle").textContent="ADC map";
+    const ctx=blit($("sideCanvas"),i=>{const g=clamp(D.adc[i]/3,0,1)*255;return [g,g,g];});
+    colorbar(ctx,v=>[v*85,v*85,v*85],0,3,"10⁻³ mm²/s");
     cap.innerHTML="Apparent diffusion coefficient, 0 (black, restricted) to 3.0 (white, free water). "+
       "CSF blazes, acute infarct stays <b>dark</b> (≈0.45) — the ADC map is how you prove restriction "+
       "rather than T2 shine-through on the DWI image. Hover to read voxel values.";
   }else if(sideView==="fa"){
-    $("sideTitle").textContent="FA map — fractional anisotropy";
+    $("sideTitle").textContent="Fractional anisotropy";
     const faGrad=gradient([[0,[4,6,16]],[0.35,[30,80,180]],[0.65,[34,211,238]],[1,[250,204,21]]]);
-    blit($("sideCanvas"),i=>faGrad(clamp(D.fa[i],0,1)));
+    const ctx=blit($("sideCanvas"),i=>faGrad(clamp(D.fa[i],0,1)));
+    colorbar(ctx,faGrad,0,1,"FA"); if(P.tracts&&D.tract) drawTracts(ctx);
     cap.innerHTML="Fractional anisotropy 0→1: how <b>directional</b> diffusion is. Coherent white-matter tracts "+
       "score high (mean WM FA "+fmt(D.h[60],2)+"), gray matter and CSF near zero. FA is the scalar behind "+
       "tractography — and why DWI signal depends on gradient direction.";
@@ -1305,87 +1505,57 @@ function drawSide(){
       (isWater?"Fat signal and its chemical-shift ghost are gone without saturating anything."
               :"Only fat remains: scalp, marrow, subcutaneous layer — a map of where chemical shift would bite.");
   }else if(sideView==="cbf"){
-    $("sideTitle").textContent="CBF map (ml/100g/min)";
-    blit($("sideCanvas"),i=>inferno(clamp(D.cbf[i]/90,0,1)));
+    $("sideTitle").textContent="Cerebral blood flow";
+    const ctx=blit($("sideCanvas"),i=>inferno(clamp(D.cbf[i]/90,0,1)));
+    colorbar(ctx,v=>inferno(v/90),0,90,"ml/100g/min");
     const s3=D.stats3||[];
     cap.innerHTML=(P.perf
       ? "<b>Cerebral blood flow</b>, 0–90 ml/100g/min: gray matter ≈ "+fmt(s3[15],0)+
         ", white matter ≈ "+fmt(s3[16],0)+" — cortex runs roughly twice the flow of white matter, and "+
         "tumour neovasculature can run hotter still. "
-      : "Perfusion is <b>off</b> — this is the CBF map the core would produce; enable ASL or DCE in the Perfusion panel. ")+
+      : "Perfusion is <b>off</b>, so there is no map — enable ASL or DCE in the Perfusion lab. ")+
       "Hover to read voxel values.";
   }else if(sideView==="bold"){
     $("sideTitle").textContent="BOLD t-map";
-    blit($("sideCanvas"),i=>{
-      const t=D.bold[i];
-      if(t>2){ const f=clamp((t-2)/8,0,1);
-        return [120+135*f, 60+140*f*(1-f), 30*(1-f)]; }
-      const g=Math.pow(clamp(D.img[i]/winHi,0,1),0.92)*150;
-      return [g*0.93,g*0.98,Math.min(255,g*1.05+4)];
-    });
+    const hot=t=>inferno(0.45+0.55*clamp((t-T_THR)/8,0,1));
+    const ctx=blit($("sideCanvas"),i=>D.bold[i]>T_THR?hot(D.bold[i]):under(i));
+    colorbar(ctx,hot,T_THR,T_THR+8,"t");
     const s3=D.stats3||[];
     cap.innerHTML=(P.fmri
       ? "Activation <b>t-map</b> over anatomy: peak t = "+fmt(s3[21],1)+", "+fmt(s3[22],0)+
-        " voxels above t = 4, BOLD CNR "+fmt(s3[23],1)+". "
-      : "fMRI is <b>off</b> — this is the t-map the core would produce; enable fMRI in the BOLD panel. ")+
+        " voxels above t = 4, BOLD CNR "+fmt(s3[23],1)+", shown above t = "+T_THR+". "
+      : "fMRI is <b>off</b>, so there is no map — enable it in the fMRI lab. ")+
       "Threshold choice is a statistical decision, not a physical one — lower it and 'activation' blooms everywhere, "+
       "which is how dead salmon end up apparently thinking.";
   }else if(sideView==="qsm"){
-    $("sideTitle").textContent="QSM map (ppb)";
-    const absSorted=Float64Array.from(D.qsm||[],v=>Math.abs(v)).sort();
-    const hi=Math.max(50,absSorted[Math.min(absSorted.length-1,Math.floor(0.99*absSorted.length))]||50);
-    blit($("sideCanvas"),i=>{
-      const m=clamp(D.img[i]/(0.10*winHi),0,1);
+    $("sideTitle").textContent="Susceptibility (QSM)";
+    const hi=Math.max(50,pct99(D.qsm.map(Math.abs)));
+    const ctx=blit($("sideCanvas"),i=>{
+      const m=clamp(D.img[i]/(0.10*winHi)-0.6,0,1);
       const c=diverging(clamp(0.5+0.5*(D.qsm[i]/hi),0,1));
       return [c[0]*m+4,c[1]*m+8,c[2]*m+14];
     });
+    colorbar(ctx,v=>diverging(0.5+0.5*v/hi),-hi,hi,"ppb");
     const s4=D.stats4||[];
     cap.innerHTML=(P.qsm
       ? "<b>Susceptibility χ (ppb)</b>, blue diamagnetic → red paramagnetic (±"+fmt(hi,0)+" ppb scale): "+
         "white matter "+fmt(s4[0],0)+" ppb, iron-rich region <b>"+fmt(s4[1],0)+" ppb</b>, calcification <b>"+
         fmt(s4[2],0)+" ppb</b>. "
-      : "QSM is <b>off</b> — this is the susceptibility map the core would produce; enable QSM in its panel. ")+
+      : "QSM is <b>off</b>, so there is no map — enable it in the QSM lab. ")+
       "The dipole kernel 1/3 − k<sub>z</sub>²/k² vanishes on the <b>54.7° magic-angle cone</b> ("+
       fmt((s4[3]||0)*100,1)+"% of k-space masked in the truncated inversion) — that missing cone is why "+
       "QSM streaks and why iron quantification needs regularisation. Hover to read voxel values.";
   }else if(sideView==="cardiac"){
-    $("sideTitle").textContent="Cardiac cine — phase "+fmt((P.cardiac>=0?P.cardiac:0)*100,0)+"%";
-    const map=D.cardiac||[];
-    const sorted=Float64Array.from(map).sort();
-    const hi=sorted[Math.min(sorted.length-1,Math.floor(0.99*sorted.length))]||1;
-    const ctx=blit($("sideCanvas"),i=>{
+    $("sideTitle").textContent="Cardiac cine · "+fmt((P.cardiac>=0?P.cardiac:0)*100,0)+"%";
+    const map=D.cardiac, hi=pct99(map)||1;
+    blit($("sideCanvas"),i=>{
       const g=Math.pow(clamp(map[i]/(hi>0?hi:1),0,1),0.92)*255;
       return [g*0.96,g*0.94,Math.min(255,g*1.02+4)];
     });
-    /* tagging grid, deforming with cardiac phase (contraction maximal
-       near end-systole ~35% of the cycle) */
-    const ph=P.cardiac>=0?P.cardiac:0;
-    const contract=Math.exp(-Math.pow((ph-0.35)/0.16,2));
-    ctx.strokeStyle="rgba(34,211,238,.45)"; ctx.lineWidth=1.6;
-    const warp=(x,y)=>{
-      const dx=x-320, dy=y-320, r2=(dx*dx+dy*dy)/(300*300);
-      const pull=1-0.16*contract*Math.exp(-r2*1.6);
-      const twist=0.10*contract*Math.exp(-r2*1.6);
-      const c=Math.cos(twist), sn=Math.sin(twist);
-      return [320+(dx*c-dy*sn)*pull, 320+(dx*sn+dy*c)*pull];
-    };
-    for(let gLine=-4;gLine<=4;gLine++){
-      ctx.beginPath();
-      for(let t=0;t<=32;t++){
-        const pt=warp(320+gLine*64, t/32*640);
-        if(t===0)ctx.moveTo(pt[0],pt[1]);else ctx.lineTo(pt[0],pt[1]);
-      }
-      ctx.stroke();
-      ctx.beginPath();
-      for(let t=0;t<=32;t++){
-        const pt=warp(t/32*640, 320+gLine*64);
-        if(t===0)ctx.moveTo(pt[0],pt[1]);else ctx.lineTo(pt[0],pt[1]);
-      }
-      ctx.stroke();
-    }
+    const ph=Math.max(0,P.cardiac);
     const s4=D.stats4||[];
     cap.innerHTML=(P.cardiac>=0
-      ? "<b>Cine frame at "+fmt(ph*100,0)+"%</b> of the R–R interval ("+fmt(s4[8],0)+" bpm): the cyan "+
+      ? "<b>Cine frame at "+fmt(ph*100,0)+"%</b> of the R–R interval ("+fmt(s4[8],0)+" bpm): the dark "+
         "<b>tagging grid</b> was written straight and deforms with the myocardium — grid distortion "+
         "<i>is</i> the strain measurement ("+fmt(s4[7],1)+"% circumferential). EF <b>"+fmt(s4[4],0)+"%</b> "+
         "(EDV "+fmt(s4[5],0)+" ml → ESV "+fmt(s4[6],0)+" ml). Press Play in the Cardiac panel. "
@@ -1393,37 +1563,38 @@ function drawSide(){
       "ECG gating assembles each frame from many heartbeats, so arrhythmia (Motion slider) mixes phases "+
       "and corrupts EF.";
   }else if(sideView==="temp"){
-    $("sideTitle").textContent="Temperature map (°C)";
+    $("sideTitle").textContent="Temperature";
+    const heat=t=>inferno(0.25+0.75*clamp((t-39)/30,0,1));
     const ctx=blit($("sideCanvas"),i=>{
       const t=(D.temp||[])[i];
-      if(t>39){ return inferno(clamp(0.25+0.75*(t-39)/45,0,1)); }
-      const g=Math.pow(clamp(D.img[i]/winHi,0,1),0.92)*150;
-      return [g*0.93,g*0.98,Math.min(255,g*1.05+4)];
+      return t>39?heat(t):under(i);
     });
+    colorbar(ctx,heat,39,69,"°C");
     const s4=D.stats4||[];
     cap.innerHTML=(P.fus
       ? "<b>Thermal lesion</b> over anatomy: peak <b>"+fmt(s4[19],0)+" °C</b>, thermal dose <b>"+
         fmt(s4[20],0)+" CEM43 min</b> ("+(s4[20]>=240?"above":"below")+" the ~240 ablation threshold), "+
         "focus FWHM "+fmt(s4[22],1)+" mm. "
-      : "FUS is <b>off</b> — this is the temperature map the core would produce; enable MRgFUS in its panel. ")+
+      : "FUS is <b>off</b>, so there is no map — enable it in the MRgFUS lab. ")+
       "Temperature is read from phase via the <b>PRF shift −0.01 ppm/°C</b> (here "+fmt(s4[21],0)+
       "° of phase) — MRI as thermometer, closing the therapy loop. Hover to read voxel values.";
   }else{
-    $("sideTitle").textContent="Tissue map (ground truth)";
-    blit($("sideCanvas"),i=>tissueRGB[clamp(Math.round(D.tissue[i]),0,10)]);
+    $("sideTitle").textContent="Tissue map (truth)";
+    blit($("sideCanvas"),i=>tissueRGB[clamp(Math.round(D.tissue[i]),0,10)],true);
     cap.innerHTML="The phantom's ground-truth labels — what the scanner is trying to reveal. "+
       "Compare with the image: anything bright or dark there that has no matching region here is "+
       "<b>contrast physics or artifact</b>, not anatomy.";
   }
+  if(sideView!=="kspace"&&sideView!=="cardiac") drawProbeMark($("sideCanvas").getContext("2d"));
 }
-document.querySelectorAll(".tabs button").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));
-    btn.classList.add("active");
-    sideView=btn.dataset.view;
-    if(D) drawSide();
-  });
-});
+function pickView(v){
+  setView(v);
+  const m=MODULE_VIEWS[v];
+  if(m&&!moduleOn(m[0])){ openLab(m[2]); if(m[0]==="perf") setView("cbf"); return; }
+  if(D){ drawSide(); saveHash(); }
+}
+document.querySelectorAll(".tabs button").forEach(btn=>btn.addEventListener("click",()=>pickView(btn.dataset.view)));
+$("mapViewSel").addEventListener("change",ev=>pickView(ev.target.value||"kspace"));
 (function buildTissueLegend(){
   const host=$("tissueLegend");
   TISSUES.forEach((name,i)=>{
@@ -1439,6 +1610,7 @@ function probeAt(ev,commit,canvas){
   const rect=(canvas||$("imgCanvas")).getBoundingClientRect();
   const x=clamp(Math.floor((ev.clientX-rect.left)/rect.width*D.n),0,D.n-1);
   const y=clamp(Math.floor((ev.clientY-rect.top)/rect.height*D.n),0,D.n-1);
+  if(!commit&&probeXY&&probeXY[0]===x&&probeXY[1]===y) return;
   probeXY=[x,y];
   const i=y*D.n+x, tid=clamp(Math.round(D.tissue[i]),0,10), t=D.table.subarray(tid*6,tid*6+6);
   $("probeBox").innerHTML=
@@ -1449,33 +1621,61 @@ function probeAt(ev,commit,canvas){
     'PD <b>'+fmt(t[0],2)+'</b> · T1 <b>'+fmt(t[1],0)+' ms</b> · T2 <b>'+fmt(t[2],0)+' ms</b>'+
     ' · T2* <b>'+fmt(t[3],0)+' ms</b> · ADC <b>'+fmt(t[4],2)+' ×10⁻³ mm²/s</b>'+
     (t[5]? ' · flow <b>'+fmt(t[5],0)+' cm/s</b>':'')+
-    '<br>ADC <b>'+fmt(D.adc[i],2)+' ×10⁻³</b> · FA <b>'+fmt(D.fa[i],2)+'</b>'+
-    ' · CBF <b>'+fmt((D.cbf||[])[i],0)+' ml/100g/min</b> · BOLD t <b>'+fmt((D.bold||[])[i],1)+'</b>'+
-    ' · QSM <b>'+fmt((D.qsm||[])[i],0)+' ppb</b> · temp <b>'+fmt((D.temp||[])[i],1)+' °C</b>'+
+    '<br>measured ADC <b>'+fmt(D.adc[i],2)+'</b> · FA <b>'+fmt(D.fa[i],2)+'</b>'+
+    (P.perf?' · CBF <b>'+fmt(D.cbf[i],0)+' ml/100g/min</b>':'')+(P.fmri?' · BOLD t <b>'+fmt(D.bold[i],1)+'</b>':'')+
+    (P.qsm?' · χ <b>'+fmt(D.qsm[i],0)+' ppb</b>':'')+(P.fus?' · <b>'+fmt(D.temp[i],1)+' °C</b>':'')+
     ' · Dixon water <b>'+fmt(D.water[i],3)+'</b> · fat <b>'+fmt(D.fat[i],3)+'</b>'+
     (commit?' · <b>loaded into Bloch view ↓</b>':' · click to load into Bloch view')+'</span>';
-  drawImage();
+  drawImage(); drawSideMark();
   if(commit&&P.probe!==tid){ P.probe=tid; $("probeSel").value=String(tid); schedule(0); }
 }
-$("imgCanvas").addEventListener("pointermove",ev=>probeAt(ev,false));
-$("imgCanvas").addEventListener("click",ev=>probeAt(ev,true));
+/* the second view is only repainted for the marker when the voxel changes */
+let sideMark=0;
+function drawSideMark(){
+  if(sideMark) return;
+  sideMark=requestAnimationFrame(()=>{ sideMark=0; if(D) drawSide(); });
+}
+(function imagePointer(){
+  const c=$("imgCanvas"); let drag=null, moved=false;
+  c.addEventListener("pointerdown",ev=>{
+    moved=false; if(ev.pointerType==="touch"&&cmpMode!=="wipe") return;   /* leave touch scrolling alone */
+    drag={x:ev.clientX,y:ev.clientY,lo:wl?wl.lo:0,hi:wl?wl.hi:1}; c.setPointerCapture(ev.pointerId);
+  });
+  c.addEventListener("pointermove",ev=>{
+    if(!drag){ probeAt(ev,false); return; }
+    const r=c.getBoundingClientRect(), dx=(ev.clientX-drag.x)/r.width, dy=(ev.clientY-drag.y)/r.height;
+    if(!moved&&Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)<4) return;
+    moved=true;
+    if(cmpMode==="wipe"&&pinned) wipeX=clamp((ev.clientX-r.left)/r.width,0,1);
+    else{
+      const w=clamp((drag.hi-drag.lo)*Math.exp(1.6*dx),0.05,4), l=clamp((drag.hi+drag.lo)/2+dy,-0.5,2);
+      wl={lo:l-w/2,hi:l+w/2};
+    }
+    if(D) drawImage();
+  });
+  const end=()=>{ drag=null; };
+  c.addEventListener("pointerup",end); c.addEventListener("pointercancel",end);
+  c.addEventListener("click",ev=>{ if(!moved) probeAt(ev,true); });
+  c.addEventListener("dblclick",()=>{ wl=null; if(D) drawImage(); });
+})();
 $("sideCanvas").style.cursor="crosshair";
-$("sideCanvas").addEventListener("pointermove",ev=>probeAt(ev,false,$("sideCanvas")));
-$("sideCanvas").addEventListener("click",ev=>probeAt(ev,true,$("sideCanvas")));
+/* k-space points are not places in the head, and the cine is another anatomy */
+const sideProbes=()=>sideView!=="kspace"&&sideView!=="cardiac";
+$("sideCanvas").addEventListener("pointermove",ev=>{ if(sideProbes()) probeAt(ev,false,$("sideCanvas")); });
+$("sideCanvas").addEventListener("click",ev=>{ if(sideProbes()) probeAt(ev,true,$("sideCanvas")); });
 
 /* ================= header, stats, explanation ================= */
 const STAT_TIPS={
- "Scan time":"Estimated acquisition time: TR x phase-encode lines x averages / acceleration (sequence-specific shortcuts applied). The budget every protocol fights over.",
+ "Scan time":"TR x phase-encode lines actually measured x averages, including GRAPPA calibration lines and partial Fourier. The budget every protocol fights over.",
  "Voxel size":"In-plane voxel dimension = FOV / matrix. Smaller voxels: finer detail, proportionally less SNR.",
  "SNR":"Signal-to-noise ratio in white matter. Trades against voxel size, bandwidth, NEX, B0 and acceleration.",
  "CNR WM–GM":"Contrast-to-noise between white and gray matter — how confidently the two tissues can be told apart. The diagnostic currency.",
- "Chem. shift":"Fat displacement in pixels = fat-water frequency offset / bandwidth per pixel. Raise bandwidth or fat-sat to shrink it.",
+ "Chem. shift":"Fat displacement in pixels = fat-water frequency offset / bandwidth per pixel. In EPI the slow axis is phase encode, so the shift is far larger and runs along it. Raise bandwidth or use fat saturation.",
  "Ernst angle":"Flip angle maximising GRE signal for this TR and white-matter T1. Flip below it for T2* weighting, above for T1 weighting.",
  "Null TI":"Inversion time that nulls CSF (FLAIR) at this TR/field; sub-line gives the fat null (STIR). Finite-TR corrected.",
  "SAR proxy":"Relative RF power deposition (heating). Scales steeply with B0 and flip angle; bSSFP and spin-echo trains are SAR-hungry.",
  "Flow phase":"Phase accrued by flowing blood in phase contrast vs the VENC wrap limit of 180 degrees.",
  "Diffusion signal left":"Fraction of signal surviving diffusion weighting per tissue: free water (CSF) crushed, restricted infarct preserved.",
- "√R · g-factor":"Parallel-imaging SNR penalty: the unavoidable sqrt(R) plus geometry factor g (1.0 = ideal coil geometry).",
  "T2* white matter":"Effective transverse decay including field inhomogeneity — what GRE actually sees. Sub-line: fat-water phase period and inflow gain.",
  "QSM iron / calcification":"Recovered susceptibility in ppb: iron-rich nuclei positive, calcification negative, white matter diamagnetic (myelin). Cone-masked fraction is the ill-posed part of k-space.",
  "Ejection fraction":"Stroke volume / end-diastolic volume from the cine cavity areas. ~55-70% is normal; motion (arrhythmia) corrupts the estimate.",
@@ -1484,6 +1684,13 @@ const STAT_TIPS={
  "13C lactate/pyruvate AUC":"Lactate produced per pyruvate delivered — Warburg metabolism. kPL is the conversion rate constant; polarization is the non-renewable signal budget.",
  "FUS peak temperature":"Focal temperature under focused ultrasound; CEM43 thermal dose above ~240 min ablates tissue. PRF thermometry monitors it live.",
 };
+/* change against the pinned protocol A */
+function delta(idx,f){
+  if(!pinned) return "";
+  const a=pinned.h[idx], b=D.h[idx]; if(!(a>0)) return "";
+  const pc=100*(b/a-1);
+  return '<div class="d">A '+f(a)+" · "+(Math.abs(pc)<0.5?"same":(pc>0?"+":"−")+fmt(Math.abs(pc),0)+"%")+"</div>";
+}
 function statCard(k,v,sub){
   const tip=STAT_TIPS[k]?' data-tip="'+STAT_TIPS[k].replace(/"/g,"&quot;")+'"':"";
   return '<div class="stat"'+tip+'><div class="k">'+k+'</div><div class="v">'+v+'</div>'+
@@ -1572,22 +1779,22 @@ function renderStats(){
   if(P.fus)
     extra.push(statCard("FUS peak temperature",fmt(s4[19],0)+' <small>°C</small>',
       fmt(s4[20],0)+" CEM43 min · focus "+fmt(s4[22],1)+" mm FWHM"));
-  $("stats").innerHTML=[
-    statCard("Scan time",fmtTime(h[5]),"TR × phase lines × NEX ÷ R"),
+  const f1=v=>fmt(v,1), chemAxis=P.epi&&P.traj===0?"along phase encode (EPI)":fmt(h[3],0)+" Hz ÷ "+fmt(P.bw,0)+" Hz/px";
+  const cards=[
+    statCard("Scan time",fmtTime(h[5]),fmt(100*s2[10],0)+"% of full k-space lines"+delta(5,fmtTime)),
+    statCard("SNR",f1(h[7]),"white matter"+delta(7,f1)),
+    statCard("CNR WM–GM",f1(h[8]),"white vs gray matter"+delta(8,f1)),
     statCard("Voxel size",fmt(h[6],2)+' <small>mm</small>',"FOV "+fmt(P.fov,0)+" mm ÷ "+D.n),
-    statCard("SNR",fmt(h[7],1),"signal-to-noise, white matter"),
-    statCard("CNR WM–GM",fmt(h[8],1),"contrast-to-noise, the diagnostic currency"),
-    statCard("Chem. shift",fmt(h[4],2)+' <small>px</small>',fmt(h[3],0)+" Hz ÷ "+fmt(P.bw,0)+" Hz/px"),
-    statCard("Ernst angle",h[15]>0?fmt(h[15],1)+"°":"—","max GRE signal at this TR/T1"),
-    statCard("Null TI",fmt(h[16],0)+' <small>ms CSF</small>',"fat nulls at "+fmt(h[17],0)+" ms"),
-    statCard("SAR proxy",fmt(h[18],2),"relative RF power deposition"),
-    statCard("Flow phase",fmt(h[19],0)+"°","vessel "+fmt(h[43],0)+" cm/s vs VENC "+fmt(P.venc,0)),
-    statCard("Diffusion signal left",atten(h[44])+' <small>WM</small>',
-      "CSF "+atten(h[45])+" · infarct "+atten(h[46])+" at b="+fmt(P.b,0)),
-    statCard("√R · g-factor",fmt(h[47],2),"parallel-imaging SNR penalty"),
-    statCard("T2* white matter",fmt(h[49],0)+' <small>ms</small>',
-      "fat–water period "+fmt(h[48],2)+" ms · inflow ×"+fmt(h[50],2)),
-  ].concat(extra).join("");
+    statCard("SAR proxy",fmt(h[18],2),"relative RF power"+delta(18,v=>fmt(v,2))),
+    statCard("Chem. shift",fmt(h[4],1)+' <small>px</small>',chemAxis),
+  ];
+  if(P.seq===1||P.seq===4||P.epi) cards.push(statCard("T2* white matter",fmt(h[49],0)+' <small>ms</small>',"fat–water period "+fmt(h[48],2)+" ms"));
+  if(P.seq===1||P.seq===5) cards.push(statCard("Ernst angle",h[15]>0?fmt(h[15],1)+"°":"—","max white-matter signal at this TR"));
+  if(P.seq===2) cards.push(statCard("Null TI",fmt(h[16],0)+' <small>ms CSF</small>',"fat nulls at "+fmt(h[17],0)+" ms"));
+  if(P.seq===3) cards.push(statCard("Diffusion signal left",atten(h[44])+' <small>WM</small>',
+      "CSF "+atten(h[45])+" · infarct "+atten(h[46])+" at b="+fmt(P.b,0)));
+  if(P.seq===5) cards.push(statCard("Flow phase",fmt(h[19],0)+"°","vessel "+fmt(h[43],0)+" cm/s vs VENC "+fmt(P.venc,0)));
+  $("stats").innerHTML=cards.concat(extra).join("");
 }
 function renderExplain(){
   const h=D.h, s=[];
@@ -1626,6 +1833,8 @@ function renderExplain(){
     s.push("<b>Gadolinium ×"+fmt(P.gd,2)+"</b> shortens T1 where it leaks or pools, so enhancing lesion and vessels brighten on T1 weighting — compare lesion signal "+fmt(sig.lesion,3)+" with white matter "+fmt(sig.WM,3)+".");
   if(P.fatsat)
     s.push("<b>Fat saturation</b> pre-saturates the fat resonance ("+fmt(h[3],0)+" Hz away) before excitation, removing fat signal and its chemical-shift ghost — but it fails wherever B<sub>0</sub> shifts fat off the saturation band.");
+  else if(P.epi&&P.traj===0&&h[4]>=0.8)
+    s.push("Fat is <b>shifted "+fmt(h[4],1)+" px along the phase-encode direction</b>: in an echo train the phase axis is sampled once per echo, so its effective bandwidth is tiny. This is why EPI is always run with fat saturation.");
   else if(h[4]>=0.8&&P.chem>0)
     s.push("Fat is <b>shifted "+fmt(h[4],1)+" px</b> along the frequency-encode direction: its "+fmt(h[3],0)+" Hz chemical shift is misread as position at "+fmt(P.bw,0)+" Hz/px. Raise bandwidth or enable fat saturation to shrink it — bandwidth costs SNR.");
   if(P.r>1.05)
@@ -1633,9 +1842,9 @@ function renderExplain(){
   if(P.motion>0.15)
     s.push("<b>Motion "+fmt(P.motion,2)+"</b> corrupts phase-encode lines acquired at different times, smearing ghosts along the phase direction (ghost metric "+fmt(h[25],2)+") — the frequency direction stays comparatively clean.");
   if(P.metal>0.15)
-    s.push("<b>Metal/susceptibility "+fmt(P.metal,2)+"</b> warps B<sub>0</sub> locally: signal piles up in some voxels, voids in others, and geometry bends — worst on GRE/bSSFP, partly refocused by spin echo.");
+    s.push("<b>Metal/susceptibility "+fmt(P.metal,2)+"</b> warps B<sub>0</sub> locally: signal piles up in some voxels, voids in others, and geometry bends — worst on GRE, bSSFP and EPI. A spin echo wins back the dephased signal, but <b>not</b> the misplaced position along the readout.");
   if(P.pf<0.95)
-    s.push("<b>Partial Fourier "+fmt(P.pf,2)+"</b> skips part of k-space and rebuilds it from conjugate symmetry — faster, slightly softer, and it assumes phase is well behaved.");
+    s.push("<b>Partial Fourier "+fmt(P.pf,2)+"</b> skips part of k-space and rebuilds it from conjugate symmetry (iterative POCS with a low-resolution phase estimate) — faster, lower SNR, and wrong wherever phase varies quickly.");
   if(P.acq<0.98)
     s.push("Only <b>"+fmt(P.acq*100,0)+"% of k-space lines</b> are in: contrast (centre) is present, fine detail (edges) is still missing — the image is a blurred but correctly-weighted preview.");
   if(P.kkeep<0.98)
@@ -1748,11 +1957,13 @@ function renderExplain(){
     s.push("<b>MRgFUS:</b> acoustic focus peaks at "+fmt(s4[19],0)+" °C (FWHM "+fmt(s4[22],1)+
       " mm), thermal dose "+fmt(s4[20],0)+" CEM43 min vs the ~240 ablation threshold, read live from PRF phase "+
       "shift ("+fmt(s4[21],0)+"°, −0.01 ppm/°C). Imaging closes the therapy loop.");
-  $("explain").innerHTML=s.slice(0,10).join(" ");
+  const rest=s.slice(1,8);
+  $("explain").innerHTML=(s[0]||"")+(rest.length?"<ul>"+rest.map(t=>"<li>"+t+"</li>").join("")+"</ul>":"");
 }
 
 /* ================= Bloch vector ================= */
-let blochIdx=0, blochPlaying=true, az=-0.7, el=0.42, lastFrame=0;
+const calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+let blochIdx=calm?160:0, blochPlaying=!calm, blochSeen=true, az=-0.7, el=0.42, lastFrame=0;
 function blochPoint(i){
   const b=D.bloch, j=clamp(Math.round(i),0,255)*4;
   return {t:b[j],x:b[j+1],y:b[j+2],z:b[j+3]};
@@ -1847,6 +2058,9 @@ function drawBloch(){
   canvas.addEventListener("pointerup",end);
   canvas.addEventListener("pointercancel",end);
 })();
+if(calm){ $("blochPlay").textContent="▶ Play"; $("blochSpin").checked=false; }
+if(window.IntersectionObserver)
+  new IntersectionObserver(e=>{ blochSeen=e[e.length-1].isIntersecting; }).observe($("blochCanvas"));
 $("blochPlay").addEventListener("click",()=>{
   blochPlaying=!blochPlaying;
   $("blochPlay").textContent=blochPlaying?"❚❚ Pause":"▶ Play";
@@ -1857,7 +2071,7 @@ $("blochScrub").addEventListener("input",ev=>{
 function blochLoop(ts){
   requestAnimationFrame(blochLoop);
   const dt=Math.min(100,ts-(lastFrame||ts)); lastFrame=ts;
-  if(!D) return;
+  if(!D||!blochSeen) return;
   let dirty=false;
   if(blochPlaying){ blochIdx=(blochIdx+dt/6500*255)%256; dirty=true; }
   if($("blochSpin").checked&&blochPlaying){ az+=dt*0.00012; dirty=true; }
@@ -1866,91 +2080,139 @@ function blochLoop(ts){
 requestAnimationFrame(blochLoop);
 
 /* ================= generic line chart ================= */
+function niceTicks(lo,hi,n){
+  const raw=(hi-lo)/n, e=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/e;
+  const st=(f<1.5?1:f<3.5?2:f<7.5?5:10)*e, out=[];
+  for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+st*1e-9;v+=st) out.push(Math.abs(v)<st*1e-9?0:v);
+  return {ticks:out,dec:Math.max(0,-Math.floor(Math.log10(st)+1e-9))};
+}
+/* series: [{ys,color,width,name,pointsOnly}]; xs may descend (ppm axes).
+   opts: h | aspect, xLabel, yLabel, xName, xUnit, markerX, markerLabel, logX,
+   fill, endLabels, after(r) draws extra marks and is replayed on hover. */
 function drawChart(canvas,xs,series,opts){
-  /* series: [{ys,color,width}] ; opts:{w,h,xLabel,yLabel,markerX,markerLabel,logX,fill} */
-  const W=opts.w,H=opts.h,ctx=ctx2d(canvas,W,H);
-  const L=52,Rr=16,T=18,B=40,pw=W-L-Rr,ph=H-T-B;
+  const W=canvas.clientWidth; if(!W) return null;       /* hidden lab */
+  const H=opts.aspect?W*opts.aspect:opts.h, ctx=ctx2d(canvas,W,H);
+  canvas._chart={xs:xs,series:series,opts:opts};
+  const named=series.filter(s=>s.name), legend=named.length>1&&!opts.endLabels;
+  const L=56,Rr=opts.endLabels?92:16,T=legend||opts.markerX!==undefined?34:16,B=44,pw=W-L-Rr,ph=H-T-B;
   ctx.fillStyle="#02060c"; ctx.fillRect(0,0,W,H);
-  let yMax=0.0001;
-  series.forEach(s=>{for(let i=0;i<s.ys.length;i++) if(s.ys[i]>yMax)yMax=s.ys[i];});
-  yMax*=1.12;
-  const xMin=xs[0],xMax=xs[xs.length-1];
-  const xmap=opts.logX
-    ? v=>L+(Math.log10(Math.max(v,1e-6))-Math.log10(xMin))/(Math.log10(xMax)-Math.log10(xMin))*pw
-    : v=>L+(v-xMin)/(xMax-xMin)*pw;
-  const ymap=v=>T+ph-(v/yMax)*ph;
-  ctx.strokeStyle="rgba(90,120,155,.22)"; ctx.lineWidth=1;
-  ctx.fillStyle="#8fa6bd"; ctx.font="12px system-ui,sans-serif";
-  for(let g=0;g<=4;g++){
-    const y=T+ph*g/4;
+  let lo=0,hi=0;
+  series.forEach(s=>{for(let i=0;i<s.ys.length;i++){ const v=s.ys[i]; if(v>hi)hi=v; if(v<lo)lo=v; }});
+  if(!(hi>lo)) hi=lo+1;
+  const span=hi-lo; hi+=span*0.06; if(lo<0) lo-=span*0.06;
+  const x0=xs[0],x1=xs[xs.length-1],lg=v=>Math.log10(Math.max(v,1e-6));
+  const xmap=opts.logX?v=>L+(lg(v)-lg(x0))/(lg(x1)-lg(x0))*pw:v=>L+(v-x0)/(x1-x0)*pw;
+  const ymap=v=>T+ph-(v-lo)/(hi-lo)*ph;
+  const font=(w,z)=>{ ctx.font=w+" "+z+"px system-ui,sans-serif"; };
+  ctx.lineWidth=1; font(400,12);
+  const yt=niceTicks(lo,hi,5);
+  ctx.textAlign="right";
+  yt.ticks.forEach(v=>{
+    const y=ymap(v); ctx.strokeStyle=v===0?"rgba(140,165,195,.5)":"rgba(90,120,155,.2)";
     ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(L+pw,y); ctx.stroke();
-    ctx.textAlign="right";
-    ctx.fillText(fmt(yMax*(1-g/4),2),L-7,y+4);
-  }
-  ctx.textAlign="center";
-  const ticks=opts.logX?[10,30,100,300,1000,3000,6000].filter(v=>v>=xMin&&v<=xMax)
-                      :[0,0.25,0.5,0.75,1].map(f=>xMin+f*(xMax-xMin));
-  ticks.forEach(v=>{
-    const x=xmap(v);
-    ctx.strokeStyle="rgba(90,120,155,.13)";
-    ctx.beginPath(); ctx.moveTo(x,T); ctx.lineTo(x,T+ph); ctx.stroke();
-    ctx.fillStyle="#8fa6bd";
-    ctx.fillText(fmt(v,v<10?1:0),x,T+ph+18);
+    ctx.fillStyle="#9db2c7"; ctx.fillText(v.toFixed(yt.dec),L-8,y+4);
   });
-  ctx.fillStyle="#5f748c";
-  ctx.fillText(opts.xLabel,L+pw/2,H-6);
-  ctx.save(); ctx.translate(14,T+ph/2); ctx.rotate(-Math.PI/2);
-  ctx.fillText(opts.yLabel,0,0); ctx.restore();
+  ctx.textAlign="center";
+  const xt=opts.logX?{ticks:[5,10,20,50,100,200,500,1000,2000,5000,10000].filter(v=>v>=x0&&v<=x1),dec:0}
+    :niceTicks(Math.min(x0,x1),Math.max(x0,x1),clamp(Math.round(pw/85),3,12));
+  let lastX=-1e9;
+  xt.ticks.forEach(v=>{
+    const x=xmap(v); ctx.strokeStyle="rgba(140,165,195,.5)";
+    ctx.beginPath(); ctx.moveTo(x,T+ph); ctx.lineTo(x,T+ph+4); ctx.stroke();
+    if(Math.abs(x-lastX)<34) return; lastX=x;
+    ctx.fillText(v.toFixed(xt.dec),x,T+ph+18);
+  });
+  ctx.fillStyle="#7d92a9"; ctx.fillText(opts.xLabel,L+pw/2,H-7);
+  ctx.save(); ctx.translate(13,T+ph/2); ctx.rotate(-Math.PI/2); ctx.fillText(opts.yLabel,0,0); ctx.restore();
+  const trace=s=>{ let pen=false; for(let i=0;i<xs.length;i++){ if(isNaN(s.ys[i])){pen=false;continue;}
+    const x=xmap(xs[i]),y=ymap(s.ys[i]); if(pen)ctx.lineTo(x,y);else ctx.moveTo(x,y); pen=true; } };
   if(opts.fill&&series.length===1){
-    ctx.beginPath();
-    for(let i=0;i<xs.length;i++){
-      const x=xmap(xs[i]),y=ymap(series[0].ys[i]);
-      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-    }
-    ctx.lineTo(xmap(xMax),ymap(0)); ctx.lineTo(xmap(xMin),ymap(0)); ctx.closePath();
-    const grad=ctx.createLinearGradient(0,T,0,T+ph);
-    grad.addColorStop(0,"rgba(34,211,238,.35)"); grad.addColorStop(1,"rgba(34,211,238,.02)");
-    ctx.fillStyle=grad; ctx.fill();
+    ctx.beginPath(); trace(series[0]); ctx.lineTo(L+pw,ymap(0)); ctx.lineTo(L,ymap(0)); ctx.closePath();
+    ctx.fillStyle=series[0].color+"26"; ctx.fill();
   }
   series.forEach(s=>{
     if(s.pointsOnly){
-      ctx.fillStyle=s.color;
       for(let i=0;i<xs.length;i++){
-        ctx.beginPath(); ctx.arc(xmap(xs[i]),ymap(Math.max(0,s.ys[i])),4.2,0,Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(xmap(xs[i]),ymap(s.ys[i]),4.5,0,7);
+        ctx.fillStyle=s.color; ctx.fill(); ctx.strokeStyle="#02060c"; ctx.lineWidth=1.5; ctx.stroke();
       }
       return;
     }
-    ctx.strokeStyle=s.color; ctx.lineWidth=s.width||2.2; ctx.lineJoin="round";
-    ctx.beginPath();
-    for(let i=0;i<xs.length;i++){
-      const x=xmap(xs[i]),y=ymap(Math.max(0,s.ys[i]));
-      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-    }
-    ctx.stroke();
+    ctx.strokeStyle=s.color; ctx.lineWidth=s.width||2; ctx.lineJoin="round"; ctx.beginPath(); trace(s); ctx.stroke();
   });
-  if(opts.markerX!==undefined&&opts.markerX>=xMin&&opts.markerX<=xMax){
-    const x=xmap(opts.markerX);
-    ctx.strokeStyle="rgba(251,191,36,.9)"; ctx.setLineDash([6,5]); ctx.lineWidth=1.6;
-    ctx.beginPath(); ctx.moveTo(x,T); ctx.lineTo(x,T+ph); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle="#fbbf24"; ctx.font="600 12.5px system-ui,sans-serif";
-    ctx.textAlign=x>L+pw-90?"right":"left";
-    ctx.fillText(opts.markerLabel||"",x+(x>L+pw-90?-6:6),T+14);
+  if(opts.endLabels){                                   /* names at line ends, nudged apart */
+    const lab=series.map(s=>({s:s,y:ymap(s.ys[s.ys.length-1])})).sort((a,b)=>a.y-b.y);
+    lab.forEach((l,i)=>{ l.t=i?Math.max(l.y,lab[i-1].t+15):l.y; });
+    for(let i=lab.length-1,m=T+ph;i>=0;i--){ lab[i].t=Math.min(lab[i].t,m); m=lab[i].t-15; }
+    ctx.textAlign="left"; font(400,12);
+    lab.forEach(l=>{
+      ctx.strokeStyle=l.s.color; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(L+pw,l.y); ctx.lineTo(L+pw+9,l.t); ctx.stroke();
+      ctx.fillStyle="#c3d2e2"; ctx.fillText(l.s.name,L+pw+13,l.t+4);
+    });
   }
-  return {ctx:ctx,xmap:xmap,ymap:ymap};
+  if(legend){
+    let x=L; ctx.textAlign="left"; font(400,12.5);
+    named.forEach(s=>{
+      ctx.fillStyle=s.color; if(s.pointsOnly){ctx.beginPath();ctx.arc(x+8,14,4.5,0,7);ctx.fill();}else ctx.fillRect(x,13,16,2.5);
+      ctx.fillStyle="#c3d2e2"; ctx.fillText(s.name,x+22,18); x+=ctx.measureText(s.name).width+42;
+    });
+  }
+  const mx=opts.markerX;
+  if(mx!==undefined&&mx>=Math.min(x0,x1)&&mx<=Math.max(x0,x1)){
+    const x=xmap(mx), right=x>L+pw-110;
+    ctx.strokeStyle="rgba(251,191,36,.9)"; ctx.setLineDash([5,5]); ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.moveTo(x,legend?T:T-12); ctx.lineTo(x,T+ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle="#fbbf24"; font(600,12.5); ctx.textAlign=right?"right":"left";
+    ctx.fillText(opts.markerLabel||"",x+(right?-6:6),legend?T+14:T-4);
+  }
+  const res={ctx:ctx,xmap:xmap,ymap:ymap,W:W,H:H,T:T,ph:ph};
+  if(opts.after) opts.after(res);
+  if(canvas._hover!==undefined&&canvas._hover!==null) chartHover(canvas,res,L,pw,xt.dec);
+  if(!canvas._hoverable){
+    canvas._hoverable=true;
+    const redraw=()=>{ const c=canvas._chart; if(c) drawChart(canvas,c.xs,c.series,c.opts); };
+    canvas.addEventListener("pointermove",ev=>{ canvas._hover=ev.offsetX; redraw(); });
+    canvas.addEventListener("pointerleave",()=>{ canvas._hover=null; redraw(); });
+  }
+  return res;
 }
+function chartHover(canvas,r,L,pw){
+  const c=canvas._chart, xs=c.xs, ctx=r.ctx; let k=0, best=1e9;
+  for(let i=0;i<xs.length;i++){ const d=Math.abs(r.xmap(xs[i])-canvas._hover); if(d<best){best=d;k=i;} }
+  const x=r.xmap(xs[k]);
+  if(c.series.every(s=>isNaN(s.ys[k]))) return;
+  ctx.strokeStyle="rgba(230,238,247,.45)"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(x,r.T); ctx.lineTo(x,r.T+r.ph); ctx.stroke();
+  const rows=c.series.map(s=>({c:s.color,n:s.name||c.opts.yLabel,v:s.ys[k]})).filter(q=>!isNaN(q.v)).sort((a,b)=>b.v-a.v);
+  rows.forEach(q=>{ ctx.beginPath(); ctx.arc(x,r.ymap(q.v),4.5,0,7); ctx.fillStyle=q.c; ctx.fill(); ctx.strokeStyle="#02060c"; ctx.lineWidth=2; ctx.stroke(); });
+  const top=Math.max(...rows.map(q=>Math.abs(q.v))), dec=top>=100?0:top>=10?1:3;
+  const head=(c.opts.xName||c.opts.xLabel.replace(/ \(.*/,""))+" "+fmt(xs[k],Math.abs(xs[k])<20?2:0)+(c.opts.xUnit?" "+c.opts.xUnit:"");
+  ctx.font="12.5px system-ui,sans-serif";
+  const w=Math.max(ctx.measureText(head).width,...rows.map(q=>ctx.measureText(q.n+"  "+fmt(q.v,dec)).width+34))+20, h=24+rows.length*17;
+  const bx=x+14+w>L+pw?x-14-w:x+14, by=r.T+4;
+  ctx.fillStyle="rgba(8,15,26,.95)"; ctx.strokeStyle="#2a425f"; ctx.lineWidth=1;
+  ctx.fillRect(bx,by,w,h); ctx.strokeRect(bx,by,w,h);
+  ctx.textAlign="left"; ctx.fillStyle="#9db2c7"; ctx.fillText(head,bx+10,by+17);
+  rows.forEach((q,i)=>{
+    const y=by+34+i*17; ctx.fillStyle=q.c; ctx.fillRect(bx+10,y-8,9,9);
+    ctx.textAlign="left"; ctx.fillStyle="#c3d2e2"; ctx.fillText(q.n,bx+25,y);
+    ctx.textAlign="right"; ctx.fillStyle="#fff"; ctx.fillText(fmt(q.v,dec),bx+w-10,y);
+  });
+}
+const C1="#338ced", MEAS="#d28e05", MODEL="#00a888";
 function drawSignal(){
   if(!D) return;
   const xs=[],ys=[];
   for(let i=0;i<256;i++){ xs.push(D.sig[i*2]); ys.push(D.sig[i*2+1]); }
   const tNow=blochPoint(blochIdx).t;
-  const r=drawChart($("sigCanvas"),xs,[{ys:ys,color:"#22d3ee",width:2.6}],
-    {w:620,h:500,xLabel:"time (ms)",yLabel:"|Mxy|  (a.u.)",fill:true,
-     markerX:P.seq===2?P.ti+P.te:P.te,markerLabel:"echo · TE "+fmt(P.te,P.te<10?1:0)+" ms"});
-  if(tNow>=xs[0]&&tNow<=xs[xs.length-1]){
-    const x=r.xmap(tNow);
-    r.ctx.strokeStyle="rgba(248,250,252,.55)"; r.ctx.lineWidth=1.2;
-    r.ctx.beginPath(); r.ctx.moveTo(x,18); r.ctx.lineTo(x,460); r.ctx.stroke();
-  }
+  drawChart($("sigCanvas"),xs,[{ys:ys,color:C1,width:2.4}],
+    {aspect:500/620,xLabel:"time (ms)",xUnit:"ms",yLabel:"|Mxy|",fill:true,
+     markerX:P.seq===2?P.ti+P.te:P.te,markerLabel:"echo · TE "+fmt(P.te,P.te<10?1:0)+" ms",
+     after:r=>{
+       if(tNow<xs[0]||tNow>xs[xs.length-1]) return;
+       const x=r.xmap(tNow); r.ctx.strokeStyle="rgba(248,250,252,.55)"; r.ctx.lineWidth=1.2;
+       r.ctx.beginPath(); r.ctx.moveTo(x,r.T); r.ctx.lineTo(x,r.T+r.ph); r.ctx.stroke();
+     }});
   const cap={
     0:"The FID decays with <b>T2*</b> as spins dephase; the 180° pulse at TE/2 rewinds that dephasing into a <b>spin echo</b> at TE whose height carries pure T2. White cursor = Bloch vector time.",
     1:"No refocusing pulse: the FID simply decays with <b>T2*</b> and is sampled at TE. Anything that spoils field homogeneity — metal, air, poor shim — eats signal directly.",
@@ -1961,33 +2223,25 @@ function drawSignal(){
   };
   if(drawSignal._seq!==P.seq){ drawSignal._seq=P.seq; $("sigCaption").innerHTML=cap[P.seq]; }
 }
+const CURVE_SHORT=["White m.","Gray m.","CSF","Fat","Blood","Lesion"];
 function drawCurves(){
   const teSeries=[],trSeries=[];
   for(let k=0;k<6;k++){
-    teSeries.push({ys:D.curvesTe.subarray(k*64,k*64+64),color:CURVE_COLORS[k]});
-    trSeries.push({ys:D.curvesTr.subarray(k*64,k*64+64),color:CURVE_COLORS[k]});
+    teSeries.push({name:CURVE_SHORT[k],ys:D.curvesTe.subarray(k*64,k*64+64),color:CURVE_COLORS[k]});
+    trSeries.push({name:CURVE_SHORT[k],ys:D.curvesTr.subarray(k*64,k*64+64).map((v,i)=>D.xTr[i]<P.te?NaN:v),color:CURVE_COLORS[k]});
   }
   drawChart($("teCanvas"),Array.from(D.xTe),teSeries,
-    {w:620,h:400,xLabel:"TE (ms)",yLabel:"signal",markerX:P.te,markerLabel:"TE "+fmt(P.te,0)});
+    {h:330,endLabels:true,xUnit:"ms",xLabel:"TE (ms)",yLabel:"signal",markerX:P.te,markerLabel:"TE "+fmt(P.te,0)});
   drawChart($("trCanvas"),Array.from(D.xTr),trSeries,
-    {w:620,h:400,xLabel:"TR (ms, log scale)",yLabel:"signal",logX:true,
+    {h:330,endLabels:true,xUnit:"ms",xLabel:"TR (ms, log scale)",yLabel:"signal",logX:true,
      markerX:P.tr,markerLabel:"TR "+fmt(P.tr,0)});
 }
-(function buildCurveLegend(){
-  const host=$("curveLegend");
-  CURVE_NAMES.forEach((name,i)=>{
-    const s=document.createElement("span"); s.className="li";
-    s.innerHTML='<span class="dot" style="background:'+CURVE_COLORS[i]+'"></span>'+name;
-    host.appendChild(s);
-  });
-})();
-
 /* ================= sequence diagram ================= */
 function drawSequence(){
-  const W=1240,H=400,ctx=ctx2d($("seqCanvas"),W,H);
+  const W=clamp($("seqCanvas").clientWidth||1240,620,1400),H=390,ctx=ctx2d($("seqCanvas"),W,H);
   ctx.fillStyle="#02060c"; ctx.fillRect(0,0,W,H);
   const L=86,Rr=30,pw=W-L-Rr;
-  const rows=[["RF",58],["Gz slice",128],["Gy phase",198],["Gx read",268],["ADC",338]];
+  const rows=[["RF",68],["Gz slice",132],["Gy phase",200],["Gx read",268],["ADC",338]];
   /* display window: one echo train, compressed if TR is long */
   let tEnd;
   if(P.seq===2) tEnd=P.ti+P.te*1.45+60;
@@ -2001,7 +2255,7 @@ function drawSequence(){
     ctx.strokeStyle="rgba(90,120,155,.30)"; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(L+pw,y); ctx.stroke();
   });
-  ctx.textAlign="center"; ctx.fillStyle="#5f748c"; ctx.font="12px system-ui,sans-serif";
+  ctx.textAlign="center"; ctx.fillStyle="#7d92a9"; ctx.font="12px system-ui,sans-serif";
   for(let g=0;g<=4;g++){
     const t=tEnd*g/4,x=X(t);
     ctx.strokeStyle="rgba(90,120,155,.12)";
@@ -2009,7 +2263,7 @@ function drawSequence(){
     ctx.fillText(fmt(t,t<20?1:0)+" ms",x,384);
   }
   const pulse=(t,label,color,amp)=>{
-    const x=X(t),w=Math.max(16,pw*0.022),y=58,a=34*(amp||1);
+    const x=X(t),w=Math.max(16,pw*0.022),y=68,a=34*(amp||1);
     ctx.strokeStyle=color; ctx.lineWidth=2.4; ctx.beginPath();
     for(let i=0;i<=40;i++){
       const f=i/40,xx=x-w/2+f*w;
@@ -2105,7 +2359,7 @@ function drawSequence(){
     note="Bipolar velocity-encoding gradient: stationary tissue nets zero phase, moving blood keeps phase = π·v/VENC (VENC "+fmt(P.venc,0)+" cm/s). Two acquisitions with opposite polarity are subtracted to isolate flow.";
   }
   if(compressed){
-    ctx.fillStyle="#5f748c"; ctx.font="12.5px system-ui,sans-serif"; ctx.textAlign="right";
+    ctx.fillStyle="#7d92a9"; ctx.font="12.5px system-ui,sans-serif"; ctx.textAlign="right";
     ctx.fillText("one echo train shown · TR = "+fmt(P.tr,0)+" ms (recovery gap not to scale)",L+pw,24);
   }
   $("seqCaption").textContent=note;
@@ -2168,19 +2422,15 @@ function drawFit(){
   const info=MAP_INFO[clamp(Math.round(P.map),0,3)];
   const canvas=$("fitCanvas");
   if(!info){
-    const ctx=ctx2d(canvas,1240,400);
-    ctx.fillStyle="#02060c"; ctx.fillRect(0,0,1240,400);
-    ctx.fillStyle="#5f748c"; ctx.font="16px system-ui,sans-serif"; ctx.textAlign="center";
-    ctx.fillText("Mapping off — choose T2 fit, T1 fit or ADC fit above.",620,196);
-    ctx.fillText("The fit follows the probe tissue; click any voxel in the image to change it.",620,224);
+    panelOff(canvas,"Mapping off — choose a T2, T1 or ADC fit above.","The fit follows the probe tissue; click any voxel in the image to change it.");
     return;
   }
   const xs=[],meas=[],fit=[];
   for(let i=0;i<16;i++){ xs.push(D.fit[i*3]); meas.push(D.fit[i*3+1]); fit.push(D.fit[i*3+2]); }
   drawChart(canvas,xs,[
-    {ys:fit,color:"#2dd4bf",width:2.8},
-    {ys:meas,color:"#fbbf24",pointsOnly:true},
-  ],{w:1240,h:400,xLabel:info.x,yLabel:"signal"});
+    {name:"Fitted model",ys:fit,color:MODEL,width:2.4},
+    {name:"Measured",ys:meas,color:MEAS,pointsOnly:true},
+  ],{h:320,xLabel:info.x,yLabel:"signal"});
   const h=D.h, tissue=TISSUES[clamp(Math.round(P.probe),0,10)];
   $("fitRead").innerHTML="Fitted <b>"+info.name+" = "+fmt(h[57],info.dec)+" "+info.unit+"</b> for "+tissue+
     " · true value <b>"+fmt(h[58],info.dec)+" "+info.unit+"</b> · error <b>"+fmt(h[59],1)+"%</b>"+
@@ -2247,7 +2497,7 @@ const CHALLENGES=[
   setup:()=>{P.motion=0.7;P.metal=0.5;},
   checks:[
     {label:"Motion stays ≥ 0.5 (patient reality)",test:(h,p)=>p.motion>=0.5,val:(h,p)=>fmt(p.motion,2)},
-    {label:"Ghost metric < 0.25",test:h=>h[25]<0.25,val:h=>fmt(h[25],2)},
+    {label:"Ghost metric < 0.35",test:h=>h[25]<0.35,val:h=>fmt(h[25],2)},
     {label:"SNR > 20",test:h=>h[7]>20,val:h=>"SNR "+fmt(h[7],1)},
   ]},
 ];
@@ -2307,7 +2557,7 @@ function updateGame(){
   if(all&&!game.won){
     game.won=true;
     const w=$("gameWin");
-    w.textContent="🏆 Protocol accepted — "+c.name+" complete in "+fmtTime(h[5])+
+    w.textContent="Protocol accepted — "+c.name+" complete in "+fmtTime(h[5])+
       (bonus?" (speed bonus +"+bonus+")":"")+". Score "+score+". Try another brief, or keep tweaking in free play.";
     w.classList.add("show");
   }else if(!all){
@@ -2341,7 +2591,7 @@ function renderVolumeSlice(){
   if(count<=1||!D.volume){
     scrub.disabled=true; scrub.max=0; scrub.value=0;
     ctx.fillStyle="#02060c"; ctx.fillRect(0,0,256,256);
-    ctx.fillStyle="#5f748c"; ctx.font="15px system-ui,sans-serif"; ctx.textAlign="center";
+    ctx.fillStyle="#7d92a9"; ctx.font="15px system-ui,sans-serif"; ctx.textAlign="center";
     ctx.fillText("No stack yet",128,122);
     ctx.fillText("raise Slices above 1",128,146);
     read.innerHTML="Single slice — raise Slices to build a stack.";
@@ -2354,8 +2604,8 @@ function renderVolumeSlice(){
   const octx=off.getContext("2d");
   const im=octx.createImageData(64,64), d=im.data, base=volSlice*64*64;
   for(let i=0;i<64*64;i++){
-    const v=clamp(D.volume[base+i]/winHi,0,1), g=Math.pow(v,0.92)*255, j=i*4;
-    d[j]=g*0.93; d[j+1]=g*0.98; d[j+2]=Math.min(255,g*1.05+4); d[j+3]=255;
+    const c=gray(D.volume[base+i]/winHi), j=i*4;
+    d[j]=c[0]; d[j+1]=c[1]; d[j+2]=c[2]; d[j+3]=255;
   }
   octx.putImageData(im,0,0);
   ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high";
@@ -2387,8 +2637,8 @@ function drawSlice(){
   syncVolume();
   const xs=[],ys=[];
   for(let i=0;i<64;i++){ xs.push(D.sliceProfile[i*2]); ys.push(D.sliceProfile[i*2+1]); }
-  drawChart($("sliceCanvas"),xs,[{ys:ys,color:"#22d3ee",width:2.8}],
-    {w:1240,h:360,xLabel:"position (slice-thickness units)",yLabel:"excitation profile",fill:true,
+  drawChart($("sliceCanvas"),xs,[{ys:ys,color:C1,width:2.4}],
+    {h:280,xLabel:"position (slice-thickness units)",yLabel:"excitation profile",fill:true,
      markerX:0.5,markerLabel:"nominal edge"});
   const s2=D.stats2||[];
   $("sliceRead").innerHTML = P.slicemode
@@ -2408,16 +2658,15 @@ $("mrsTgl").addEventListener("change",ev=>{P.mrs=ev.target.checked?1:0;clearPres
 $("fmriTgl").addEventListener("change",ev=>{P.fmri=ev.target.checked?1:0;clearPresetActive();schedule(0);});
 $("perfSel").addEventListener("change",ev=>{
   P.perf=+ev.target.value; clearPresetActive();
-  if(P.perf){ sideView="cbf";
-    document.querySelectorAll(".tabs button").forEach(b=>
-      b.classList.toggle("active",b.dataset.view==="cbf")); }
+  if(P.perf){ setView("cbf"); }
   schedule(0);
 });
 function panelOff(canvas,msg1,msg2){
-  const ctx=ctx2d(canvas,1240,380);
-  ctx.fillStyle="#02060c"; ctx.fillRect(0,0,1240,380);
-  ctx.fillStyle="#5f748c"; ctx.font="16px system-ui,sans-serif"; ctx.textAlign="center";
-  ctx.fillText(msg1,620,182); ctx.fillText(msg2,620,210);
+  const W=canvas.clientWidth; canvas._chart=null; if(!W) return;
+  const ctx=ctx2d(canvas,W,120);
+  ctx.fillStyle="#02060c"; ctx.fillRect(0,0,W,120);
+  ctx.fillStyle="#7d92a9"; ctx.font="14px system-ui,sans-serif"; ctx.textAlign="center";
+  ctx.fillText(msg1,W/2,54,W-20); ctx.fillText(msg2,W/2,78,W-20);
 }
 function drawMRF(){
   if(!D) return;
@@ -2426,9 +2675,9 @@ function drawMRF(){
   const xs=[],meas=[],dict=[];
   for(let i=0;i<200;i++){ xs.push(i+1); meas.push(D.mrf[i]); dict.push(D.mrf[200+i]); }
   drawChart($("mrfCanvas"),xs,[
-    {ys:dict,color:"#2dd4bf",width:2.4},
-    {ys:meas,color:"#fbbf24",width:1.6},
-  ],{w:1240,h:380,xLabel:"repetition (pseudo-random flip angle / TR)",yLabel:"signal"});
+    {name:"Best dictionary match",ys:dict,color:MODEL,width:3},
+    {name:"Measured fingerprint",ys:meas,color:MEAS,width:1.4},
+  ],{h:320,xLabel:"repetition (pseudo-random flip angle / TR)",yLabel:"signal"});
   const s3=D.stats3||[], tissue=TISSUES[clamp(Math.round(P.probe),0,10)];
   $("mrfRead").innerHTML="Matched <b>T1 = "+fmt(s3[0],0)+" ms</b> (true "+fmt(s3[2],0)+") · "+
     "<b>T2 = "+fmt(s3[1],0)+" ms</b> (true "+fmt(s3[3],0)+") for "+tissue+
@@ -2443,18 +2692,18 @@ function drawMRS(){
   const xs=[],ys=[];
   for(let i=0;i<256;i++){ xs.push(D.mrs[i*2]); ys.push(D.mrs[i*2+1]); }
   /* ppm axis reversed by convention: feed descending x */
-  const r=drawChart($("mrsCanvas"),xs.slice().reverse(),
-    [{ys:ys.slice().reverse(),color:"#22d3ee",width:2.4}],
-    {w:1240,h:380,xLabel:"chemical shift (ppm) — reversed axis",yLabel:"magnitude",fill:true});
-  const peaks=[[3.22,"Cho 3.22","#f472b6"],[3.03,"Cr 3.03","#a3e635"],
-               [2.01,"NAA 2.01","#38bdf8"],[1.33,"Lac 1.33","#fbbf24"]];
-  r.ctx.font="700 14px system-ui,sans-serif"; r.ctx.textAlign="center";
-  peaks.forEach(([ppm,label,color])=>{
-    const x=r.xmap(ppm);
-    r.ctx.strokeStyle=color; r.ctx.setLineDash([4,5]); r.ctx.lineWidth=1.2;
-    r.ctx.beginPath(); r.ctx.moveTo(x,44); r.ctx.lineTo(x,330); r.ctx.stroke(); r.ctx.setLineDash([]);
-    r.ctx.fillStyle=color; r.ctx.fillText(label,x,34);
-  });
+  const peaks=[[3.22,"Cho",-9],[3.03,"Cr",9],[2.01,"NAA",0],[1.33,"Lac",0]];
+  drawChart($("mrsCanvas"),xs.slice().reverse(),
+    [{ys:ys.slice().reverse(),color:C1,width:2.2}],
+    {h:320,xLabel:"chemical shift (ppm, reversed axis)",xUnit:"ppm",yLabel:"real signal",fill:true,after:r=>{
+      r.ctx.font="600 12.5px system-ui,sans-serif"; r.ctx.textAlign="center";
+      peaks.forEach(([ppm,label,dx])=>{
+        const x=r.xmap(ppm);
+        r.ctx.strokeStyle="rgba(157,178,199,.35)"; r.ctx.setLineDash([3,5]); r.ctx.lineWidth=1;
+        r.ctx.beginPath(); r.ctx.moveTo(x,r.T+6); r.ctx.lineTo(x,r.T+r.ph); r.ctx.stroke(); r.ctx.setLineDash([]);
+        r.ctx.fillStyle="#e6eef7"; r.ctx.fillText(label,x+dx,r.T-2);
+      });
+    }});
   const s3=D.stats3||[], tissue=TISSUES[clamp(Math.round(P.probe),0,10)];
   $("mrsRead").innerHTML=tissue+" spectrum at TE "+fmt(P.te,0)+" ms · NAA <b>"+fmt(s3[6],2)+"</b> · Cr <b>"+
     fmt(s3[8],2)+"</b> · Cho <b>"+fmt(s3[7],2)+"</b> · <b>Cho/NAA = "+fmt(s3[10],2)+"</b> · lactate <b>"+
@@ -2468,26 +2717,32 @@ function drawPerf(){
   const xs=[],tissue=[],aif=[];
   for(let i=0;i<60;i++){ xs.push(D.perf[i*3]); tissue.push(D.perf[i*3+1]); aif.push(D.perf[i*3+2]); }
   drawChart($("perfCanvas"),xs,[
-    {ys:aif,color:"#fbbf24",width:2.2},
-    {ys:tissue,color:"#2dd4bf",width:2.8},
-  ],{w:1240,h:380,xLabel:"time (min)",yLabel:P.perf===2?"enhancement":"signal",fill:false});
+    {name:P.perf===2?"Arterial input":"Arterial label",ys:aif,color:MEAS,width:2},
+    {name:"Tissue",ys:tissue,color:MODEL,width:2.4},
+  ],{h:320,xLabel:"time (min)",xUnit:"min",yLabel:P.perf===2?"enhancement":"signal",fill:false});
   const s3=D.stats3||[];
   $("perfRead").innerHTML = P.perf===1
     ? "<b>ASL:</b> CBF gray matter <b>"+fmt(s3[15],0)+" ml/100g/min</b> · white matter <b>"+fmt(s3[16],0)+
-      "</b> — see the CBF tab. Labelled blood water decays with T1 on its way in, so the difference image is "+
+      "</b> — see the CBF map. Labelled blood water decays with T1 on its way in, so the difference image is "+
       "a few percent of the raw signal; motion between label and control is poison."
     : "<b>DCE:</b> K<sup>trans</sup> fitted <b>"+fmt(s3[18],3)+"/min</b> (true "+fmt(s3[17],3)+") · v<sub>e</sub> <b>"+
       fmt(s3[19],2)+"</b> · peak enhancement <b>+"+fmt(s3[20],0)+"%</b>. Amber AIF is the bolus arriving; "+
       "teal tissue curve is what leaked and pooled — the fit separates delivery from leakiness.";
 }
+const FMRI_BLOCKS=[0,1,2,3,4,5].map(k=>[k*40,k*40+20]);   /* matches the core: 20 s on / 20 s off */
 function drawFMRI(){
   if(!D) return;
   if(!P.fmri){ panelOff($("fmriCanvas"),"fMRI off — enable it above.",
     "Block-design task, haemodynamic response, BOLD t-map in the tabs."); return; }
   const xs=[],ys=[];
   for(let i=0;i<120;i++){ xs.push(D.fmri[i*2]); ys.push(D.fmri[i*2+1]); }
-  const r=drawChart($("fmriCanvas"),xs,[{ys:ys,color:"#fb7185",width:2.6}],
-    {w:1240,h:380,xLabel:"time (s)",yLabel:"BOLD signal (%)",fill:true});
+  drawChart($("fmriCanvas"),xs,[{ys:ys,color:C1,width:2}],
+    {h:320,xLabel:"time (s)",xUnit:"s",yLabel:"BOLD signal change (%)",after:r=>{
+      r.ctx.fillStyle="rgba(251,191,36,.10)";
+      FMRI_BLOCKS.forEach(([a,b])=>r.ctx.fillRect(r.xmap(a),r.T,r.xmap(b)-r.xmap(a),r.ph));
+      r.ctx.fillStyle="#fbbf24"; r.ctx.font="12.5px system-ui,sans-serif"; r.ctx.textAlign="left";
+      r.ctx.fillText("shaded = task on",r.xmap(FMRI_BLOCKS[0][0])+5,r.T+15);
+    }});
   const s3=D.stats3||[];
   $("fmriRead").innerHTML="Peak <b>t = "+fmt(s3[21],1)+"</b> · <b>"+fmt(s3[22],0)+" voxels</b> above t = 4 · "+
     "BOLD CNR <b>"+fmt(s3[23],1)+"</b> at motion "+fmt(P.motion,2)+
@@ -2498,9 +2753,7 @@ function drawFMRI(){
 /* ================= v0.5 panels: QSM / cardiac / CEST / low-field / 13C / FUS ================= */
 $("qsmTgl").addEventListener("change",ev=>{
   P.qsm=ev.target.checked?1:0; clearPresetActive();
-  if(P.qsm){ sideView="qsm";
-    document.querySelectorAll(".tabs button").forEach(b=>
-      b.classList.toggle("active",b.dataset.view==="qsm")); }
+  if(P.qsm){ setView("qsm"); }
   schedule(0);
 });
 $("cestTgl").addEventListener("change",ev=>{P.cest=ev.target.checked?1:0;clearPresetActive();schedule(0);});
@@ -2508,9 +2761,7 @@ $("cestModelSel").addEventListener("change",ev=>{P.cestmodel=+ev.target.value;cl
 $("c13Tgl").addEventListener("change",ev=>{P.c13=ev.target.checked?1:0;clearPresetActive();schedule(0);});
 $("fusTgl").addEventListener("change",ev=>{
   P.fus=ev.target.checked?1:0; clearPresetActive();
-  if(P.fus){ sideView="temp";
-    document.querySelectorAll(".tabs button").forEach(b=>
-      b.classList.toggle("active",b.dataset.view==="temp")); }
+  if(P.fus){ setView("temp"); }
   schedule(0);
 });
 let cardiacPlaying=false, cardiacAnim=null, cardiacLast=0, cardiacLastRun=0;
@@ -2533,9 +2784,7 @@ function cardiacStep(now){
 $("cardiacPlay").addEventListener("click",()=>{
   if(cardiacPlaying){ stopCardiacPlay(); schedule(0); return; }
   if(P.cardiac<0){ P.cardiac=0; $("cardiacTgl").checked=true; }
-  sideView="cardiac";
-  document.querySelectorAll(".tabs button").forEach(b=>
-    b.classList.toggle("active",b.dataset.view==="cardiac"));
+  setView("cardiac");
   clearPresetActive();
   cardiacPlaying=true; cardiacLast=0; cardiacLastRun=0;
   $("cardiacPlay").innerHTML="❚❚ Pause cine";
@@ -2544,9 +2793,7 @@ $("cardiacPlay").addEventListener("click",()=>{
 $("cardiacTgl").addEventListener("change",ev=>{
   if(ev.target.checked){
     if(P.cardiac<0) P.cardiac=0;
-    sideView="cardiac";
-    document.querySelectorAll(".tabs button").forEach(b=>
-      b.classList.toggle("active",b.dataset.view==="cardiac"));
+    setView("cardiac");
   }else{
     stopCardiacPlay();
     P.cardiac=-1;
@@ -2565,17 +2812,17 @@ function drawQSM(){
   $("qsmRead").innerHTML="Susceptibility: white matter <b>"+fmt(s4[0],0)+" ppb</b> · iron-rich region <b>"+
     fmt(s4[1],0)+" ppb</b> (paramagnetic) · calcification <b>"+fmt(s4[2],0)+
     " ppb</b> (diamagnetic) · cone masked <b>"+fmt((s4[3]||0)*100,1)+"%</b> of k-space. "+
-    "See the QSM tab — iron bright, calcium dark, streaks along the magic-angle cone.";
+    "See the QSM map — iron bright, calcium dark, streaks along the magic-angle cone.";
 }
 function drawCardiac(){
   if(!D||P.cardiac<0) return;
   const s4=D.stats4||[];
   $("cardiacRead").innerHTML="Phase <b>"+fmt(P.cardiac*100,0)+"%</b> · heart rate <b>"+fmt(s4[8],0)+
     " bpm</b> · EDV <b>"+fmt(s4[5],0)+" ml</b> → ESV <b>"+fmt(s4[6],0)+" ml</b> · <b>EF "+fmt(s4[4],0)+
-    "%</b> · circumferential strain <b>"+fmt(s4[7],1)+"%</b>"+
+    "%</b> · mid-wall circumferential strain <b>"+fmt(s4[7],1)+"%</b>"+
     (P.motion>0.15?" · <span class='warn'>motion "+fmt(P.motion,2)+
       " is corrupting the gating — EF is no longer trustworthy</span>":"")+
-    ". Cine frame + tagging grid in the Cardiac cine tab.";
+    ". Cine frame + tagging grid in the second view.";
 }
 function drawCEST(){
   if(!D) return;
@@ -2583,8 +2830,8 @@ function drawCEST(){
     "Z-spectrum: amide +3.5 ppm, MT pool, direct saturation."); return; }
   const xs=[],ys=[];
   for(let i=0;i<128;i++){ xs.push(D.cest[i*2]); ys.push(D.cest[i*2+1]); }
-  drawChart($("cestCanvas"),xs,[{ys:ys,color:"#22d3ee",width:2.6}],
-    {w:1240,h:380,xLabel:"saturation offset (ppm from water)",yLabel:"Z = Mz/M0",fill:true,
+  drawChart($("cestCanvas"),xs.slice().reverse(),[{ys:ys.slice().reverse(),color:C1,width:2.4}],
+    {h:320,xLabel:"saturation offset from water (ppm, reversed axis)",xUnit:"ppm",yLabel:"Z = Mz/M0",
      markerX:3.5,markerLabel:"amide +3.5 ppm"});
   const s4=D.stats4||[], tissue=TISSUES[clamp(Math.round(P.probe),0,10)];
   $("cestRead").innerHTML=tissue+" Z-spectrum ("+
@@ -2613,11 +2860,11 @@ function drawC13(){
   const xs=[],pyr=[],lac=[];
   for(let i=0;i<60;i++){ xs.push(D.c13[i*3]); pyr.push(D.c13[i*3+1]); lac.push(D.c13[i*3+2]); }
   drawChart($("c13Canvas"),xs,[
-    {ys:pyr,color:"#fbbf24",width:2.6},
-    {ys:lac,color:"#2dd4bf",width:2.6},
-  ],{w:1240,h:380,xLabel:"time after injection (s)",yLabel:"13C signal (a.u.)"});
+    {name:"Pyruvate",ys:pyr,color:MEAS,width:2.4},
+    {name:"Lactate",ys:lac,color:MODEL,width:2.4},
+  ],{h:320,xUnit:"s",xLabel:"time after injection (s)",yLabel:"13C signal (a.u.)"});
   const s4=D.stats4||[], tissue=TISSUES[clamp(Math.round(P.probe),0,10)];
-  $("c13Read").innerHTML="Amber pyruvate, teal lactate · "+tissue+" · lactate/pyruvate AUC <b>"+
+  $("c13Read").innerHTML=tissue+" · lactate/pyruvate AUC <b>"+
     fmt(s4[16],2)+"</b> · k<sub>PL</sub> <b>"+fmt(s4[17],3)+" /s</b> · polarization <b>"+
     fmt(s4[18],0)+"%</b>. The lactate rise is Warburg metabolism made visible — and it is gone in a minute.";
 }
@@ -2626,17 +2873,73 @@ function drawFUS(){
   const s4=D.stats4||[];
   $("fusRead").innerHTML="Focus peak <b>"+fmt(s4[19],0)+" °C</b> · thermal dose <b>"+fmt(s4[20],0)+
     " CEM43 min</b> ("+(s4[20]>=240?"<b>above</b>":"below")+" the ~240 ablation threshold) · PRF phase shift <b>"+
-    fmt(s4[21],0)+"°</b> · focus FWHM <b>"+fmt(s4[22],1)+" mm</b>. Temperature map in the tabs above — "+
+    fmt(s4[21],0)+"°</b> · focus FWHM <b>"+fmt(s4[22],1)+" mm</b>. Temperature map in the second view — "+
     "the hot spot is the lesion being written, monitored by the scanner itself.";
 }
+
+/* ================= labs: tabbed modules, one open at a time ================= */
+const LABS=[
+  {id:"fitPanel",label:"T1/T2/ADC fit",key:"map",on:1,off:0},
+  {id:"mrfPanel",label:"Fingerprinting",key:"mrf",on:1,off:0},
+  {id:"mrsPanel",label:"Spectroscopy",key:"mrs",on:1,off:0},
+  {id:"perfPanel",label:"Perfusion",key:"perf",on:2,off:0,view:"cbf",probe:6},
+  {id:"fmriPanel",label:"fMRI",key:"fmri",on:1,off:0,view:"bold"},
+  {id:"qsmPanel",label:"QSM",key:"qsm",on:1,off:0,view:"qsm"},
+  {id:"cardiacPanel",label:"Cardiac",key:"cardiac",on:0,off:-1,view:"cardiac"},
+  {id:"cestPanel",label:"CEST / MT",key:"cest",on:1,off:0},
+  {id:"c13Panel",label:"Hyperpolarized ¹³C",key:"c13",on:1,off:0},
+  {id:"fusPanel",label:"Focused ultrasound",key:"fus",on:1,off:0,view:"temp"},
+  {id:"slicePanel",label:"Slices & 3D",preset:o=>o.slices},
+  {id:"lowPanel",label:"Field strength",preset:o=>o.b0},
+];
+LABS.forEach(l=>{ if(l.key) l.preset=o=>o[l.key]!==undefined&&o[l.key]!==l.off; });
+let openLabId="slicePanel";
+function showLab(id){
+  openLabId=id;
+  LABS.forEach(l=>{ $(l.id).hidden=l.id!==id; });
+  syncLabs(); if(D) drawLab();
+}
+function openLab(id){                      /* user opened it: run its module, stop the others */
+  stopCardiacPlay();
+  LABS.forEach(l=>{
+    if(!l.key) return;
+    if(l.id!==id) P[l.key]=l.off; else if(!moduleOn(l.key)){ P[l.key]=l.on; if(l.probe) P.probe=l.probe; }
+  });
+  const lab=LABS.find(l=>l.id===id);
+  if(lab.view) setView(lab.view); else if(MODULE_VIEWS[sideView]) setView("kspace");
+  clearPresetActive(); syncControls(); showLab(id); schedule(0);
+}
+function syncLabs(){
+  LABS.forEach(l=>{
+    l.btn.classList.toggle("active",l.id===openLabId); l.btn.setAttribute("aria-selected",l.id===openLabId);
+    l.btn.classList.toggle("on",l.key?moduleOn(l.key):l.id==="slicePanel"?P.slices>1:P.b0!==1.5);
+  });
+}
+LABS.forEach(l=>{
+  l.btn=document.createElement("button"); l.btn.setAttribute("role","tab"); l.btn.setAttribute("aria-controls",l.id);
+  l.btn.innerHTML='<span class="dot"></span>'+l.label;
+  l.btn.addEventListener("click",()=>openLab(l.id)); $("labTabs").appendChild(l.btn);
+});
+function drawLab(){
+  drawFit(); drawSlice(); drawMRF(); drawMRS(); drawPerf(); drawFMRI(); drawQSM(); drawCardiac();
+  drawCEST(); drawLowField(); drawC13(); drawFUS();
+}
+let resizeTimer=null;
+window.addEventListener("resize",()=>{ clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{ if(D){ drawSequence(); drawCurves(); drawSignal(); drawLab(); } },120); });
+$("resetBtn").addEventListener("click",()=>{ pinned=null; cmpMode="off"; updatePinUi(); P=Object.assign({},BASE); applyPreset("T2 SE"); });
+$("shareBtn").addEventListener("click",async()=>{
+  saveHash(); const b=$("shareBtn");
+  try{ await navigator.clipboard.writeText(location.href); b.textContent="Copied"; }
+  catch(e){ b.textContent="Copy the address bar"; }
+  setTimeout(()=>{ b.textContent="Copy link"; },1800);
+});
 
 /* ================= render all & boot ================= */
 function renderAll(){
   computeWindow();
   drawImage(); drawSide(); renderStats(); renderExplain();
-  drawBloch(); drawSignal(); drawSequence(); drawCurves(); drawFit(); drawSlice();
-  drawMRF(); drawMRS(); drawPerf(); drawFMRI();
-  drawQSM(); drawCardiac(); drawCEST(); drawLowField(); drawC13(); drawFUS(); updateGame();
+  drawBloch(); drawSignal(); drawSequence(); drawCurves(); syncLabs(); drawLab(); updateGame();
 }
 /* ================= hover help (tooltips) ================= */
 const TAB_TIPS={
@@ -2654,6 +2957,12 @@ const TAB_TIPS={
  temp:"MRgFUS temperature map (degC): the acoustic focus heating the lesion, monitored by PRF phase shift.",
 };
 const STATIC_TIPS={
+ pinBtn:"Keep the current image and readouts as reference A, then change the protocol and compare. Readouts show the change against A.",
+ cmpSel:"Wipe: drag across the image to move the divider; each side has its own auto window. Difference: B minus A on A's signal scale.",
+ wlReset:"Back to automatic windowing. Drag on the image: left-right changes contrast (window), up-down brightness (level). Double-click also resets.",
+ pngBtn:"Save the image and the second view side by side.",
+ shareBtn:"Copy a link that reopens exactly this protocol.",
+ resetBtn:"Back to the default T2 spin echo at 1.5 T.",
  acqBtn:"Animate the centric k-space acquisition line by line: contrast arrives first (centre), detail last (edges).",
  acqSlider:"Fraction of k-space lines acquired. Stop early: bright but blurry — the missing outer lines carried the detail.",
  kkeepSlider:"Keep only this radius of k-space (discard outer frequencies): edges ring and soften, brightness barely changes.",
@@ -2671,14 +2980,14 @@ const STATIC_TIPS={
  mrsTgl:"MR spectroscopy: single-voxel spectrum (NAA/Cr/Cho/lactate). Follows the probe tissue; lactate inverts at TE 144 ms.",
  perfSel:"Perfusion mode: ASL (magnetic labelling, CBF map) or DCE (gadolinium wash-in, Tofts Ktrans fit).",
  fmriTgl:"fMRI BOLD: block-design task drives cortex; HRF-convolved signal, correlation t-map. EPI readout pairs naturally.",
- qsmTgl:"QSM: unwrap GRE phase to a field map and invert the dipole kernel for susceptibility (ppb). See the QSM tab.",
+ qsmTgl:"QSM: unwrap GRE phase to a field map and invert the dipole kernel for susceptibility (ppb). See the QSM map.",
  cardiacTgl:"Cardiac cine: short-axis frame with tagging grid, EF/volumes/strain readouts. Motion slider simulates arrhythmia.",
  cardiacSlider:"Phase within the cardiac cycle (0-100%): systole peaks near 35%. Scrub or press Play.",
  cardiacPlay:"Play/pause the cine loop (ECG-gated frames assembled over many heartbeats).",
  cestTgl:"CEST/MT: saturate off-resonance and read the Z-spectrum; amide MTRasym at 3.5 ppm follows the probe tissue.",
  cestModelSel:"Signal model for the Z-spectrum. Bloch–McConnell solves the coupled Bloch equations for water + amide (+3.5 ppm) + semisolid MT + NOE pools with chemical exchange, so MTRasym emerges from pool fractions and exchange rates and grows with B0 — try 1.5 vs 3 T. Simple approximation: summed Lorentzian dips with phenomenological amplitudes. Flip back and forth to compare.",
  c13Tgl:"Hyperpolarized 13C: pyruvate-to-lactate kinetics of the probe tissue. Non-renewable polarization decays in ~a minute.",
- fusTgl:"MR-guided focused ultrasound: focal heating of the lesion with PRF thermometry and CEM43 dose. See Temperature tab.",
+ fusTgl:"MR-guided focused ultrasound: focal heating of the lesion with PRF thermometry and CEM43 dose. See the temperature map.",
  sliceModeSel:"2D multi-slice (interleaved slices, crosstalk, packages) vs 3D slab (partition encoding, sqrt(Nz) SNR, Nz time).",
  slicesSlider:"Number of slices (2D) or partitions (3D). Above 1, a slice stack (up to 16) appears in the viewer below. In 2D, slices that do not fit in TR force extra packages and multiply scan time.",
  volScrub:"Scrub through the simulated slice stack (centre slice = main image). Re-renders from the stored stack, no re-simulation. Structures shrink/shift toward the poles.",
@@ -2715,7 +3024,7 @@ const H2_TIPS=[
  ["Low-field","Portable-MRI trade-offs as B0 falls: SNR and time vs SAR, artifacts, cost and access."],
  ["Hyperpolarized","13C pyruvate kinetics: metabolic conversion imaged before the polarization decays."],
  ["MRgFUS","Therapy under MR guidance: focused-ultrasound heating, PRF thermometry, thermal dose."],
- ["Slice selection","Real RF slice profiles, neighbour crosstalk, slice packages vs 3D slab encoding — plus a scrubbable slice stack (raise Slices)."],
+ ["Slice selection","RF slice profiles, neighbour crosstalk, slice packages vs 3D slab encoding — plus a scrubbable slice stack (raise Slices)."],
  ["Console","All scanner controls, grouped. Hover anything ~1 s for help; click group headings to collapse."],
 ];
 function applyStaticTips(){
@@ -2729,9 +3038,7 @@ function applyStaticTips(){
     const t=h.textContent||"";
     for(const [key,tip] of H2_TIPS){ if(t.indexOf(key)>=0){ h.dataset.tip=tip; break; } }
   });
-  const img=$("imgCanvas"), side=$("sideCanvas");
-  if(img) img.dataset.tip="Reconstructed magnitude image. Hover to probe a voxel (tissue, ADC, FA, Dixon, CBF, QSM values); click to load that tissue into the Bloch/probe panels.";
-  if(side) side.dataset.tip="Second view — switch with the tabs above: k-space/phase/tissue, then ADC/FA/Dixon maps, then CBF/BOLD/QSM/cardiac/temperature. Hover/click probes voxels too.";
+  $("mapViewSel").dataset.tip="Parametric maps. Picking one whose module is off switches that module on and opens its lab.";
 }
 const tooltipEl=document.createElement("div");
 tooltipEl.id="tooltip"; tooltipEl.setAttribute("role","tooltip");
@@ -2818,7 +3125,7 @@ const TOUR_STEPS=[
   text:"k-space lines are acquired one after another over minutes, so a moving patient corrupts each line differently. The result is <b>ghost copies smeared along the phase-encode direction</b>, plus blurring. Radial trajectories (try that preset later) resist this because every spoke re-measures the k-space centre."},
  {title:"Dixon — separating fat and water, and the swap",
   params:{seq:1,tr:600,te:25,flip:20,dixon:1,metal:0.7}, view:"water", target:"viewPanel",
-  text:"Fat and water protons precess at slightly different frequencies, so two echoes at chosen times let Dixon algebra split them into <b>water-only and fat-only images</b> (this is the water image; try the Fat tab). Near metal, the field estimate breaks and the two <b>swap</b> — a classic Dixon failure you can see around the bright metal artifact."},
+  text:"Fat and water protons precess at slightly different frequencies, so two echoes at chosen times let Dixon algebra split them into <b>water-only and fat-only images</b> (this is the water image; try the Fat map). Near metal, the field estimate breaks and the two <b>swap</b> — a classic Dixon failure you can see around the bright metal artifact."},
  {title:"Diffusion — restricted water flags the infarct",
   preset:"DWI b=1000", view:"adc", target:"viewPanel",
   text:"Diffusion weighting crushes signal from water that moves freely, so CSF goes dark while the <b>acute infarct stays bright</b> — its cells have swollen and trapped the water. This ADC map quantifies it: dark means restricted diffusion. In stroke imaging, that combination is how a minutes-old infarct is spotted."},
@@ -2833,7 +3140,7 @@ const TOUR_STEPS=[
   text:"Real scans cover a volume. This 3D slab preset simulates a <b>stack of 16 slices</b>, each a full simulation with anatomy varying through-plane — structures shrink and drift toward the poles. <b>Scrub the slice slider</b> in this panel and watch the cross-section taper; the centre slice is the main image above."},
  {title:"QSM — and now it's your turn",
   preset:"QSM iron map", view:"qsm", target:"qsmPanel",
-  text:"Finally, quantitative susceptibility mapping turns phase into a map of magnetic susceptibility: <b>iron bright, calcification dark</b>, with streaks from the dipole cone where information is missing. That is the tour — next, try the <b>🎯 Protocol challenge</b> game above, where you must hit contrast, SNR and time targets by driving the console yourself."},
+  text:"Finally, quantitative susceptibility mapping turns phase into a map of magnetic susceptibility: <b>iron bright, calcification dark</b>, with streaks from the dipole cone where information is missing. That is the tour — next, try the <b>Protocol challenge</b> game at the bottom, where you must hit contrast, SNR and time targets by driving the console yourself."},
 ];
 let tourIdx=-1;
 function tourClearHighlight(){
@@ -2842,7 +3149,8 @@ function tourClearHighlight(){
 function tourShow(i){
   tourIdx=Math.max(0,Math.min(TOUR_STEPS.length-1,i));
   const step=TOUR_STEPS[tourIdx];
-  const setView=applyPreset(step.preset||null, step.params||null);
+  applyPreset(step.preset||null, step.params||null);
+  if(LABS.some(l=>l.id===step.target)) showLab(step.target);
   if(step.view) setView(step.view);
   $("tourTitle").textContent=step.title;
   $("tourText").innerHTML=step.text;
@@ -2879,7 +3187,9 @@ document.addEventListener("keydown",ev=>{
 applyStaticTips();
 
 buildControls();
-syncControls();
+if(loadHash()){ const l=LABS.find(l=>l.key&&moduleOn(l.key)); if(l) openLabId=l.id; }
+else presetBtns["T2 SE"].classList.add("active");
+syncControls(); showLab(openLabId); updatePinUi();
 initCore();
 </script>
 </body>

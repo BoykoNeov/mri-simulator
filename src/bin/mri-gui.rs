@@ -31,7 +31,7 @@ fn handle(mut stream: std::net::TcpStream) {
         .and_then(|l| l.split_whitespace().nth(1))
         .unwrap_or("/")
         .to_string();
-    let (content_type, body) = if let Some(q) = path.strip_prefix("/api/sim?") {
+    let (status, content_type, body) = if let Some(q) = path.strip_prefix("/api/sim?") {
         let g = |k: &str, d: f64| query_param(q, k).unwrap_or(d);
         let d = Input::default();
         let input = Input {
@@ -86,29 +86,21 @@ fn handle(mut stream: std::net::TcpStream) {
             slice_z: 0.0,
             in_volume: false,
         };
-        let flat = flatten(&simulate(&input));
-        let mut json = String::with_capacity(flat.len() * 8);
-        json.push_str("{\"data\":[");
-        for (i, v) in flat.iter().enumerate() {
-            if i > 0 {
-                json.push(',');
-            }
-            json.push_str(&format!("{:.5}", v));
-        }
-        json.push_str("]}");
-        ("application/json", json)
-    } else if path == "/" || path.starts_with("/index") {
-        ("text/html; charset=utf-8", UI.to_string())
+        // raw little-endian f64: exact values, and far smaller and faster
+        // than printing ~250k numbers as JSON on every slider move
+        let body = flatten(&simulate(&input)).iter().flat_map(|v| v.to_le_bytes()).collect();
+        ("200 OK", "application/octet-stream", body)
+    } else if path == "/" || path.starts_with("/index") || path.starts_with("/?") {
+        ("200 OK", "text/html; charset=utf-8", UI.as_bytes().to_vec())
     } else {
-        ("text/plain", "not found".to_string())
+        ("404 Not Found", "text/plain", b"not found".to_vec())
     };
-    let resp = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        content_type,
-        body.len(),
-        body
+    let head = format!(
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        status, content_type, body.len(),
     );
-    let _ = stream.write_all(resp.as_bytes());
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(&body);
 }
 
 fn main() {
@@ -130,9 +122,7 @@ fn main() {
     {
         let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
     }
-    for stream in listener.incoming() {
-        if let Ok(s) = stream {
-            std::thread::spawn(move || handle(s));
-        }
+    for s in listener.incoming().flatten() {
+        std::thread::spawn(move || handle(s));
     }
 }

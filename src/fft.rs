@@ -1,4 +1,4 @@
-//! Minimal complex arithmetic + iterative radix-2 FFT (zero crates).
+//! Minimal complex arithmetic + radix-2 / mixed-radix FFT (zero crates).
 //! Conventions: forward FFT uses exp(-2*pi*i*k*n/N), inverse exp(+...)/N.
 //! Images are stored row-major [y][x]; k-space buffers are fftshifted so
 //! DC sits at (n/2, n/2) for display and for line-acquisition masking.
@@ -54,71 +54,142 @@ impl std::ops::Mul<f64> for C {
     }
 }
 
-/// In-place 1-D FFT. `inverse=false`: forward. Power-of-2 lengths use
-/// the iterative radix-2 kernel; other composite lengths (SENSE padding
-/// to R*2^k) use recursive Cooley-Tukey with naive prime-factor DFTs.
-pub fn fft1d(a: &mut [C], inverse: bool) {
-    let n = a.len();
-    if !n.is_power_of_two() {
-        let out = fft_mixed(a, inverse);
-        a.copy_from_slice(&out);
-        return;
+/// Precomputed twiddles exp(-+2 pi i k / n) for one transform length.
+/// Direct evaluation (rather than a running product) keeps round-off at
+/// the 1e-16 level and lets a 2-D transform share one table.
+struct Plan {
+    n: usize,
+    tw: Vec<C>,
+    inverse: bool,
+}
+
+impl Plan {
+    fn new(n: usize, inverse: bool) -> Self {
+        let sign = if inverse { 2.0 } else { -2.0 };
+        let tw = (0..n)
+            .map(|k| C::polar(1.0, sign * PI * k as f64 / n as f64))
+            .collect();
+        Plan { n, tw, inverse }
     }
-    // bit-reversal permutation
-    let mut j = 0usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
+
+    fn run(&self, a: &mut [C], scratch: &mut Vec<C>) {
+        if self.n.is_power_of_two() {
+            self.radix2(a);
+        } else {
+            scratch.clear();
+            scratch.extend_from_slice(a);
+            self.mixed(scratch, 0, 1, a);
         }
-        j |= bit;
-        if i < j {
-            a.swap(i, j);
-        }
-    }
-    let sign = if inverse { 1.0 } else { -1.0 };
-    let mut len = 2;
-    while len <= n {
-        let ang = sign * 2.0 * PI / len as f64;
-        let wlen = C::new(ang.cos(), ang.sin());
-        for i in (0..n).step_by(len) {
-            let mut w = C::new(1.0, 0.0);
-            for k in 0..len / 2 {
-                let u = a[i + k];
-                let v = a[i + k + len / 2] * w;
-                a[i + k] = u + v;
-                a[i + k + len / 2] = u - v;
-                w = w * wlen;
+        if self.inverse {
+            let s = 1.0 / self.n as f64;
+            for v in a.iter_mut() {
+                *v = *v * s;
             }
         }
-        len <<= 1;
     }
-    if inverse {
-        let s = 1.0 / n as f64;
-        for v in a.iter_mut() {
-            *v = *v * s;
+
+    fn radix2(&self, a: &mut [C]) {
+        let n = self.n;
+        // bit-reversal permutation
+        let mut j = 0usize;
+        for i in 1..n {
+            let mut bit = n >> 1;
+            while j & bit != 0 {
+                j ^= bit;
+                bit >>= 1;
+            }
+            j |= bit;
+            if i < j {
+                a.swap(i, j);
+            }
+        }
+        let mut len = 2;
+        while len <= n {
+            let (half, stride) = (len / 2, n / len);
+            for block in a.chunks_exact_mut(len) {
+                let (lo, hi) = block.split_at_mut(half);
+                for (k, (u, v)) in lo.iter_mut().zip(hi.iter_mut()).enumerate() {
+                    let t = *v * self.tw[k * stride];
+                    *v = *u - t;
+                    *u = *u + t;
+                }
+            }
+            len <<= 1;
+        }
+    }
+
+    /// Recursive decimation in time for composite lengths (SENSE padding
+    /// to R*2^k). Reads `src[offset + i*stride]`, writes `out` in place.
+    fn mixed(&self, src: &[C], offset: usize, stride: usize, out: &mut [C]) {
+        let n = out.len();
+        if n == 1 {
+            out[0] = src[offset];
+            return;
+        }
+        let p = smallest_prime_factor(n);
+        let m = n / p;
+        for r in 0..p {
+            self.mixed(src, offset + r * stride, stride * p, &mut out[r * m..(r + 1) * m]);
+        }
+        let mut t = vec![C::default(); p];
+        for k in 0..m {
+            for (r, tr) in t.iter_mut().enumerate() {
+                *tr = out[r * m + k] * self.tw[(r * k * stride) % self.n];
+            }
+            for q in 0..p {
+                let mut sum = t[0];
+                for (r, &tr) in t.iter().enumerate().skip(1) {
+                    sum = sum + tr * self.tw[(r * q * m * stride) % self.n];
+                }
+                out[q * m + k] = sum;
+            }
         }
     }
 }
 
+fn smallest_prime_factor(n: usize) -> usize {
+    let mut p = 2;
+    while p * p <= n {
+        if n % p == 0 {
+            return p;
+        }
+        p += 1;
+    }
+    n
+}
+
+/// In-place 1-D FFT of any length. `inverse=false`: forward.
+pub fn fft1d(a: &mut [C], inverse: bool) {
+    Plan::new(a.len(), inverse).run(a, &mut Vec::new());
+}
+
 /// 2-D FFT on an n x n row-major buffer (rows then columns).
 pub fn fft2(a: &mut [C], n: usize, inverse: bool) {
-    let mut row = vec![C::default(); n];
-    for y in 0..n {
-        row.copy_from_slice(&a[y * n..(y + 1) * n]);
-        fft1d(&mut row, inverse);
-        a[y * n..(y + 1) * n].copy_from_slice(&row);
+    let plan = Plan::new(n, inverse);
+    let mut scratch = Vec::new();
+    for row in a.chunks_exact_mut(n) {
+        plan.run(row, &mut scratch);
     }
-    let mut col = vec![C::default(); n];
-    for x in 0..n {
+    // transpose blocks of columns so the column pass stays in cache
+    const B: usize = 8;
+    let mut cols = vec![C::default(); n * B];
+    let mut x0 = 0;
+    while x0 < n {
+        let w = B.min(n - x0);
         for y in 0..n {
-            col[y] = a[y * n + x];
+            for b in 0..w {
+                cols[b * n + y] = a[y * n + x0 + b];
+            }
         }
-        fft1d(&mut col, inverse);
+        for b in 0..w {
+            plan.run(&mut cols[b * n..(b + 1) * n], &mut scratch);
+        }
         for y in 0..n {
-            a[y * n + x] = col[y];
+            for b in 0..w {
+                a[y * n + x0 + b] = cols[b * n + y];
+            }
         }
+        x0 += B;
     }
 }
 
@@ -147,49 +218,4 @@ pub fn kspace_to_image(k: &[C], n: usize) -> Vec<C> {
     shift2(&mut img, n);
     fft2(&mut img, n, true);
     img
-}
-
-fn smallest_prime_factor(n: usize) -> usize {
-    let mut p = 2;
-    while p * p <= n {
-        if n % p == 0 {
-            return p;
-        }
-        p += 1;
-    }
-    n
-}
-
-fn fft_mixed(a: &[C], inverse: bool) -> Vec<C> {
-    let n = a.len();
-    if n == 1 {
-        return a.to_vec();
-    }
-    let p = smallest_prime_factor(n);
-    let m = n / p;
-    // decimate into p subsequences, transform each
-    let mut subs: Vec<Vec<C>> = Vec::with_capacity(p);
-    for r in 0..p {
-        let sub: Vec<C> = (0..m).map(|i| a[i * p + r]).collect();
-        subs.push(fft_mixed(&sub, inverse));
-    }
-    let sign = if inverse { 1.0 } else { -1.0 };
-    let mut out = vec![C::default(); n];
-    for k in 0..n {
-        let mut sum = C::default();
-        for r in 0..p {
-            let ang = sign * 2.0 * PI * (r * k) as f64 / n as f64;
-            sum = sum + subs[r][k % m] * C::new(ang.cos(), ang.sin());
-        }
-        out[k] = sum;
-    }
-    if inverse {
-        // scaling applied once at the top call: subcalls already scaled
-        // by their own 1/m... correct by multiplying by m/n = 1/p here
-        // only when this is a subcall the same rule composes to 1/n.
-        for v in out.iter_mut() {
-            *v = *v * (1.0 / p as f64);
-        }
-    }
-    out
 }

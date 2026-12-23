@@ -1,4 +1,4 @@
-# MRI Simulator v0.9.0
+# MRI Simulator v0.10.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows
@@ -20,7 +20,7 @@ Educational simulator — not for diagnosis.
   `mri-gui.exe`. It serves the interactive UI on 127.0.0.1 and opens
   your browser. Fully offline. Close the console window to stop it.
   (Prebuilt executables are not in this repository.)
-- **CLI**: `mri validate` (79 physics anchors), `mri presets`,
+- **CLI**: `mri validate` (90 physics anchors), `mri presets`,
   `mri sim t2-se` (also `t1-se`, `flair`, `stir`, `gre-t2star`, `tof`,
   `dwi-b1000`, `bssfp`, `phase-contrast`, `post-gd`, `radial`, `spiral`,
   `sense-r3`, `dti`, `epi`, `dixon`, `t2-map`, `grappa-r3`, `cs-r4`,
@@ -40,13 +40,17 @@ Educational simulator — not for diagnosis.
   and a sequence diagram that follows TR/TE/TI/flip/b-value.
 - Artifacts from the acquisition model itself: motion ghosts, R-fold
   aliasing, partial Fourier, Gibbs ringing, chemical shift (fat
-  displacement in pixels), metal susceptibility dropout, B0 banding
+  displacement in pixels), metal dipole dephasing and distortion, B0 banding
   in bSSFP, flow void vs inflow enhancement, velocity wrap in PC.
 - Field strength 0.55/1.5/3/7 T: T1 lengthening, SNR, chemical shift
   and susceptibility scaling, SAR proxy.
 - Four phantoms: brain (tumor + acute infarct), knee, resolution grid,
   abdomen. Click any voxel to probe its tissue and load it into the
-  Bloch view.
+  Bloch view. Drag on the image for window/level.
+- Pin an image as reference A and compare a second protocol with a wipe
+  or a difference map; the readouts show the change against A.
+- Type exact values next to any slider, copy a link that reopens the
+  same protocol, save the image pair as PNG.
 - Radial/spiral trajectories with gridding recon, SENSE parallel
   imaging with g-factor, diffusion tensor (FA/ADC maps, gradient
   direction), EPI distortion/ghost, Dixon fat-water separation,
@@ -67,8 +71,8 @@ Needs Rust (https://rustup.rs). No crates, fully offline after toolchain.
 
 ```
 cargo build --release            # CLI + GUI for your OS
-cargo test --release             # physics tests
-./build-wasm.sh                  # WASM core + single-file web/index.html
+cargo test --release             # physics and science tests
+bash build-wasm.sh               # WASM core + single-file index.html
 build-windows.bat                # Windows executables (on Windows)
 ```
 
@@ -79,11 +83,12 @@ Cross-building the Windows executables from Linux uses the
 
 - `src/bloch.rs` — exact Bloch rotations/relaxation, ensemble T2*
 - `src/phantom.rs` — procedural phantoms + tissue relaxometry table
-- `src/fft.rs` — radix-2 FFT, k-space conventions
+- `src/fft.rs` — planned mixed-radix FFT, k-space conventions
 - `src/lib.rs` — sequence signal equations, acquisition model,
   reconstruction, stats, contrast curves, validation anchors
-- `src/wasm.rs` — hand-written WASM exports (26 f64 params in, flat
+- `src/wasm.rs` — hand-written WASM exports (48 f64 params in, flat
   f64 buffer out; layout documented in `flatten`)
 - `src/ui.html` — the whole interactive UI (dual WASM / desktop API)
+- `tests/science.rs` — checks against independent brute-force solutions
 - `docs/MODEL.md` — equations, anchors, known simplifications
 - `docs/DECISIONS.md` — numbered decision log

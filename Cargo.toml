@@ -1,6 +1,6 @@
 [package]
 name = "mri"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 description = "Interactive MRI physics simulator: Bloch equations, k-space, contrast, artifacts, flow, diffusion. One Rust core for desktop and browser (WASM)."
 license = "MIT"
@@ -8,7 +8,10 @@ license = "MIT"
 [lib]
 name = "mri"
 path = "src/lib.rs"
-crate-type = ["rlib", "cdylib"]
+# The WASM build asks for cdylib itself (build-wasm.sh). Listing it here makes
+# Cargo drop the filename hash, and test and release builds then overwrite
+# each other's libmri.rlib.
+crate-type = ["rlib"]
 
 [[bin]]
 name = "mri"

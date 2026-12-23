@@ -208,3 +208,29 @@
   to and highlights the relevant panel. Steps: k-space centre/
   edges, T1/T2, FLAIR, aliasing, SENSE, motion, Dixon swap, DWI,
   MRF toggle, CEST B0, slice stack, QSM + game pointer.
+
+## v0.10.0 — Physics audit, speed, interface
+
+- D41. Shortcuts replaced by exact forms where one exists (bSSFP,
+  metal dipole, tag motion); see MODEL.md "v0.10 revision". New
+  `tests/science.rs` compares against brute force, not against
+  numbers produced by the model itself.
+- D42. Speed: planned FFT with precomputed twiddles, precomputed
+  gridding stencils, cached MRF dictionary, recursive Tofts. No
+  change of method.
+- D43. The WASM core runs in a Blob worker, one run at a time with the
+  latest parameters winning; it falls back to the page thread if
+  workers are blocked. The desktop API now returns raw little-endian
+  f64 instead of JSON rounded to 5 decimals.
+- D44. The twelve advanced panels became one Labs panel with tabs.
+  Opening a lab runs its module and stops the others. Maps that need
+  a module switch it on (they used to show an empty map).
+- D45. One colour per tissue in the map, the probe and the curves,
+  from a palette checked for colour-vision separation.
+- D46. TR, TE, TI and bandwidth sliders are logarithmic as intended.
+  A parsing slip had made them linear 0-1000, so TR stopped at 1000 ms.
+- D47. "Artifact rescue" ghost limit 0.25 -> 0.35: the corrected motion
+  metric put the hinted solution (radial/spiral) just over the old one.
+- D48. `cdylib` is requested by build-wasm.sh, not Cargo.toml: having it
+  there made `cargo test` and `cargo build` overwrite the same
+  libmri.rlib, which broke linking at random.

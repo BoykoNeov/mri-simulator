@@ -19,7 +19,8 @@ pub struct QsmResult {
 /// calcification, deoxy blood), forward field via dipole kernel
 /// D(k) = 1/3 - ky^2/k^2 in k-space, invert by thresholded k-space
 /// division (TKD) — streaking from the magic-angle cone emerges.
-pub fn qsm(tissue_map: &[f64], n: usize) -> QsmResult {
+/// The iron / calcification inclusions exist in the brain phantom only.
+pub fn qsm(tissue_map: &[f64], n: usize, brain: bool) -> QsmResult {
     let mut chi_true = vec![0.0f64; n * n]; // ppm
     let mut iron_mask = vec![false; n * n];
     let mut calc_mask = vec![false; n * n];
@@ -39,13 +40,13 @@ pub fn qsm(tissue_map: &[f64], n: usize) -> QsmResult {
             };
             // iron-rich deep nuclei (basal ganglia)
             let d_iron = ((x.abs() - 0.22) / 0.13).powi(2) + ((y - 0.02) / 0.16).powi(2);
-            if d_iron < 1.0 && tissue_map[idx] > 0.5 {
+            if brain && d_iron < 1.0 && tissue_map[idx] == 3.0 {
                 chi_true[idx] = 0.120;
                 iron_mask[idx] = true;
             }
             // calcification focus
             let d_calc = ((x - 0.45) / 0.07).powi(2) + ((y + 0.35) / 0.07).powi(2);
-            if d_calc < 1.0 && tissue_map[idx] > 0.5 {
+            if brain && d_calc < 1.0 && tissue_map[idx] > 0.5 {
                 chi_true[idx] = -0.150;
                 calc_mask[idx] = true;
             }
@@ -123,8 +124,10 @@ pub fn cardiac(inp: &Input, n: usize) -> CardiacResult {
     let contract = (-((phase - 0.35) / 0.18).powi(2)).exp();
     let r_endo_dia = 0.34f64;
     let r_endo = r_endo_dia * (1.0 - 0.38 * contract);
-    let wall = 0.13 * (1.0 + 0.45 * contract); // wall thickens in systole
-    let r_epi = r_endo + wall;
+    // myocardium is incompressible: wall area is conserved, which makes
+    // the wall thicken as the cavity shrinks
+    let r_epi_dia = r_endo_dia + 0.13;
+    let r_epi = (r_endo * r_endo + r_epi_dia * r_epi_dia - r_endo_dia * r_endo_dia).sqrt();
     let mut image = vec![0.03f64; n * n];
     for iy in 0..n {
         for ix in 0..n {
@@ -137,14 +140,15 @@ pub fn cardiac(inp: &Input, n: usize) -> CardiacResult {
                 v = 0.85; // blood pool
             } else if r < r_epi {
                 v = 0.45; // myocardium
-                // tagging grid: lines in material coordinates, deformed
-                // by radial displacement u(r) ~ contract * (r_epi - r)
-                let disp = 1.0 + 0.38 * contract * ((r_epi - r) / wall).clamp(0.0, 1.0);
-                let mx = x * disp;
-                let my = y * disp;
+                // tagging grid: tags are written at end-diastole and move
+                // with the tissue. Incompressibility gives the material
+                // radius exactly: R^2 = r^2 + R_endo^2 - r_endo^2.
+                let r_mat = (r * r + r_endo_dia * r_endo_dia - r_endo * r_endo).sqrt();
+                let mx = x * r_mat / r;
+                let my = y * r_mat / r;
                 let tag = |c: f64| -> f64 {
-                    let f = (c * 6.0).fract().abs();
-                    if f < 0.08 || f > 0.92 { 0.45 } else { 1.0 }
+                    let f = (c * 9.0).fract().abs();
+                    if !(0.10..=0.90).contains(&f) { 0.45 } else { 1.0 }
                 };
                 v *= tag(mx) * tag(my);
             }
@@ -162,6 +166,11 @@ pub fn cardiac(inp: &Input, n: usize) -> CardiacResult {
     let edv = area(r_endo_dia) * 15.6;
     let r_endo_sys = r_endo_dia * (1.0 - 0.38);
     let esv = area(r_endo_sys) * 15.6;
+    // peak circumferential strain of the mid-wall material ring, i.e. what
+    // the tag grid shows (the endocardium shortens more, the epicardium less)
+    let mid_dia = 0.5 * (r_endo_dia + r_epi_dia);
+    let mid_sys = (mid_dia * mid_dia + r_endo_sys * r_endo_sys - r_endo_dia * r_endo_dia).sqrt();
+    let strain_pct = 100.0 * (mid_sys / mid_dia - 1.0);
     let mut ef = 100.0 * (edv - esv) / edv;
     if inp.motion > 0.5 {
         // arrhythmia / gating failure corrupts EF estimate
@@ -172,7 +181,7 @@ pub fn cardiac(inp: &Input, n: usize) -> CardiacResult {
         ef_pct: ef,
         edv_ml: edv,
         esv_ml: esv,
-        strain_pct: -38.0,
+        strain_pct,
         hr_bpm: 65.0,
     }
 }

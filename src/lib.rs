@@ -29,6 +29,9 @@ use bloch::{chem_shift_hz, ernst_angle_deg, ir_null_ti_ms, larmor_mhz, Pulse, Ve
 use fft::C;
 use phantom::{phantom_at_z, TISSUE_BASE, N_TISSUES};
 
+/// Implant radius in half-FOV units.
+const METAL_RADIUS: f64 = 0.045;
+
 pub const SEQ_SE: usize = 0;
 pub const SEQ_GRE: usize = 1;
 pub const SEQ_IR: usize = 2;
@@ -141,6 +144,10 @@ impl Input {
         self.tr_ms = self.tr_ms.clamp(5.0, 12000.0);
         self.te_ms = self.te_ms.clamp(1.0, 400.0).min(self.tr_ms * 0.95);
         self.ti_ms = self.ti_ms.clamp(10.0, 4000.0);
+        if self.seq == SEQ_IR {
+            // inversion, TI delay and echo must all fit inside one TR
+            self.ti_ms = self.ti_ms.min((self.tr_ms - self.te_ms).max(1.0));
+        }
         self.flip_deg = self.flip_deg.clamp(1.0, 180.0);
         self.b0 = self.b0.clamp(0.2, 11.7);
         self.bvalue = self.bvalue.clamp(0.0, 3000.0);
@@ -207,13 +214,17 @@ pub fn tissue_props(tissue: usize, b0: f64, gd_dose: f64, enhance: f64) -> Props
         _ => 0.35,
     };
     let mut t1 = base[1] * ratio.powf(t1_exp);
-    let t2 = base[2] * ratio.powf(-0.05);
-    let t2star = base[3] * ratio.powf(-0.18);
+    let mut t2 = base[2] * ratio.powf(-0.05);
+    let mut t2star = base[3] * ratio.powf(-0.18);
     if gd_dose > 0.0 && enhance > 0.0 {
-        // 1/T1' = 1/T1 + r1*C, r1 ~ 4.5 L/mmol/s, C ~ 0.5 mmol/L at dose 1
+        // 1/Ti' = 1/Ti + ri*C, r1 ~ 4.5, r2 ~ 5.5 L/mmol/s, C ~ 0.5 mmol/L
+        // at dose 1. T1 dominates on T1w; r2 matters at long TE.
         let c_mmol = gd_dose * enhance * 0.5;
         let r1 = 1.0 / t1 + 4.5 * c_mmol / 1000.0; // per ms
         t1 = 1.0 / r1;
+        let dr2 = 5.5 * c_mmol / 1000.0;
+        t2 = 1.0 / (1.0 / t2 + dr2);
+        t2star = 1.0 / (1.0 / t2star + dr2);
     }
     Props { pd: base[0], t1, t2, t2star, adc: base[4] }
 }
@@ -276,27 +287,42 @@ pub fn sequence_signal_fa(
             let inflow = p.pd * a.sin();
             let s = ((1.0 - fresh) * saturated + fresh * inflow)
                 * (-te / t2star_local).exp();
-            let mut phase = 2.0 * std::f64::consts::PI * df_hz * te / 1000.0;
-            if inp.seq == SEQ_PC {
-                // bipolar gradient first moment: phase = pi * v / VENC
-                phase += std::f64::consts::PI * flow_cm_s * inp.flow / inp.venc;
-            }
+            let phase = if inp.seq == SEQ_PC {
+                // bipolar gradient first moment: phase = pi * v / VENC.
+                // Two opposite-polarity acquisitions are subtracted, so
+                // the static off-resonance phase common to both cancels.
+                std::f64::consts::PI * flow_cm_s * inp.flow / inp.venc
+            } else {
+                2.0 * std::f64::consts::PI * df_hz * te / 1000.0
+            };
             (s, phase)
         }
         SEQ_BSSFP => {
-            let a = inp.flip_deg.to_radians();
-            let r = p.t1 / p.t2.max(0.1);
-            let mut s = p.pd * a.sin() / (1.0 + r - (r - 1.0) * a.cos());
-            // banding: off-resonance phase accrual per TR, nulls at pi
-            let theta = 2.0 * std::f64::consts::PI * df_hz * tr / 1000.0;
-            let band = (theta / 2.0).cos().abs();
-            s *= 0.04 + 0.96 * band.powf(0.8);
+            let m = bssfp_signal(p, inp.flip_deg, tr, te, df_hz);
             let fresh = (v_mm_s * (tr / 1000.0) / slice_mm).clamp(0.0, 1.0);
-            s *= 1.0 + 0.6 * fresh;
-            (s, theta / 2.0)
+            (m.abs() * (1.0 + 0.6 * fresh), m.arg())
         }
         _ => (0.0, 0.0),
     }
+}
+
+/// Exact bSSFP steady state (Freeman-Hill) for phase-alternated pulses,
+/// sampled at TE. With phi = 2 pi df TR and theta = phi + pi (the 0/180
+/// alternation), the transverse magnetisation just after a pulse is
+///   M+ = M0 (1-E1) sin a [(1 - E2 cos theta) + i E2 sin theta] / d
+///   d  = (1 - E1 cos a)(1 - E2 cos theta) - E2 (E1 - cos a)(E2 - cos theta)
+/// and it then decays with T2 and precesses at df until TE. Banding
+/// (nulls at df = +-1/(2 TR)), the flat pass-band and the pi phase jump
+/// between bands all follow from this expression.
+pub fn bssfp_signal(p: &Props, flip_deg: f64, tr: f64, te: f64, df_hz: f64) -> C {
+    let (sa, ca) = flip_deg.to_radians().sin_cos();
+    let e1 = (-tr / p.t1).exp();
+    let e2 = (-tr / p.t2).exp();
+    let phi = 2.0 * std::f64::consts::PI * df_hz * tr / 1000.0;
+    let (st, ct) = (phi + std::f64::consts::PI).sin_cos();
+    let d = (1.0 - e1 * ca) * (1.0 - e2 * ct) - e2 * (e1 - ca) * (e2 - ct);
+    let k = p.pd * (1.0 - e1) * sa / d.max(1e-15);
+    C::new(k * (1.0 - e2 * ct), k * e2 * st) * C::polar((-te / p.t2).exp(), phi * te / tr)
 }
 
 use advanced::Rng;
@@ -379,47 +405,48 @@ pub fn simulate(inp_raw: &Input) -> Output {
             fa_map[idx] = v.fa;
             angle_map[idx] = v.fiber_angle_deg;
             df_est_map[idx] = v.df_ppm * inp.shim * larmor;
-            df_map[idx] = df_est_map[idx];
-            if v.tissue == phantom::T_AIR {
-                continue;
-            }
             let mut df_ppm = v.df_ppm * inp.shim;
-            let mut dropout = 1.0;
+            let mut in_implant = false;
             if inp.metal > 0.0 {
-                let dx = x - mx;
-                let dy = y - my;
-                let r2 = dx * dx + dy * dy + 0.004;
-                // dipole-ish field of a susceptibility sphere, ppm
-                let dipole = inp.metal * 6.0 * 0.004 / r2 * (1.0 - 3.0 * dy * dy / r2);
-                df_ppm += dipole;
-                // intra-voxel dephasing where the field gradient is steep
-                let grad = inp.metal * 0.02 / (r2 * r2.sqrt());
-                dropout = (-grad * inp.te_ms / 60.0).exp().clamp(0.0, 1.0);
-                if circ_dist(x, y, mx, my) < 0.045 {
-                    dropout = 0.0; // the implant itself: no signal
+                // External field of a magnetised sphere (B0 along image y):
+                // dB/B0 = (dchi/3) (a/r)^3 (3 cos^2 - 1). dchi/3 = 60 ppm at
+                // full strength corresponds to titanium (dchi ~ 180 ppm).
+                let (dx, dy) = (x - mx, y - my);
+                let r2 = dx * dx + dy * dy;
+                in_implant = r2 < METAL_RADIUS * METAL_RADIUS;
+                if !in_implant {
+                    let a3 = METAL_RADIUS.powi(3) / (r2 * r2.sqrt());
+                    df_ppm += inp.metal * 60.0 * a3 * (3.0 * dy * dy / r2 - 1.0);
                 }
             }
             let df_hz = df_ppm * larmor; // ppm * MHz = Hz
             df_map[idx] = df_hz;
+            if v.tissue == phantom::T_AIR || in_implant {
+                continue; // no protons, no signal
+            }
             let p = tissue_props(v.tissue as usize, inp.b0, inp.gd, v.enhance);
             let ff = v.fat_frac.clamp(0.0, 1.0);
             if ff < 1.0 {
                 let (mag, phase) = sequence_signal_fa(
                     &inp, &p, df_hz, v.flow_cm_s, v.fa, v.fiber_angle_deg);
-                water[idx] = C::polar(mag * (1.0 - ff) * v.pd_scale * dropout, phase);
+                water[idx] = C::polar(mag * (1.0 - ff) * v.pd_scale, phase);
             }
             if ff > 0.0 {
                 let pf = tissue_props(phantom::T_FAT as usize, inp.b0, inp.gd, 0.02);
-                let (mag, phase) = sequence_signal(&inp, &pf, df_hz, 0.0);
+                // bSSFP fat sits chem_hz away on the banding profile; the
+                // other sequences take the shift as a phase at TE below
+                let df_fat = if inp.seq == SEQ_BSSFP { df_hz - chem_hz } else { df_hz };
+                let (mag, phase) = sequence_signal(&inp, &pf, df_fat, 0.0);
                 // fat-water phase accrual at TE (gradient echo only;
-                // the spin-echo 180 refocuses it, displacement remains)
-                let fw_phase = if inp.seq == SEQ_GRE || inp.seq == SEQ_PC || inp.seq == SEQ_BSSFP {
+                // the spin-echo 180 refocuses it, displacement remains;
+                // phase contrast cancels it in the subtraction)
+                let fw_phase = if inp.seq == SEQ_GRE {
                     -2.0 * std::f64::consts::PI * chem_hz * inp.te_ms / 1000.0
                 } else {
                     0.0
                 };
                 let sat = 1.0 - 0.95 * inp.fat_sat;
-                fat[idx] = C::polar(mag * ff * v.pd_scale * dropout * sat, phase + fw_phase);
+                fat[idx] = C::polar(mag * ff * v.pd_scale * sat, phase + fw_phase);
             }
         }
     }
@@ -433,11 +460,20 @@ pub fn simulate(inp_raw: &Input) -> Output {
         water = dixon_water.clone();
         fat = vec![C::default(); n * n];
     }
-    // ---- EPI distortion warp along phase-encode (before readout) ----
+    // ---- off-resonance geometric distortion (before readout) ----
+    // Cartesian: df / (Hz per pixel) along the readout, small except near
+    // metal, where it gives the familiar pile-up and stretching that the
+    // spin-echo 180 cannot undo. Single-shot EPI: along phase-encode,
+    // whose bandwidth per pixel is only 1/T_acq, so ~100x larger.
     let epi_esp_ms = (125.0 / inp.bandwidth).clamp(0.2, 2.0);
     if inp.epi > 0.5 && inp.traj == 0 {
         water = advanced::epi_warp(&water, n, &df_map, epi_esp_ms);
         fat = advanced::epi_warp(&fat, n, &df_map, epi_esp_ms);
+    } else if inp.metal > 0.0 && inp.traj == 0 {
+        // sign: low-frequency signal (fat) moves toward +x, see the ramp
+        let shift: Vec<f64> = df_map.iter().map(|df| -df / inp.bandwidth).collect();
+        water = advanced::distort(&water, n, &shift, false);
+        fat = advanced::distort(&fat, n, &shift, false);
     }
 
     // ---- slice excitation: profile crosstalk / 3D slab ----
@@ -466,11 +502,22 @@ pub fn simulate(inp_raw: &Input) -> Output {
     // ---- to k-space; chemical shift displaces fat along readout (x) ----
     let mut kspace = fft::image_to_kspace(&water, n);
     let kfat = fft::image_to_kspace(&fat, n);
-    let shift_px = chem_px * inp.chem;
+    // conventional readout: fat moves chem_hz / BW along x. EPI: the
+    // slow phase-encode axis dominates and fat moves chem_hz * T_acq
+    // pixels along -y (tens of pixels - why EPI is always fat-suppressed)
+    let is_epi = inp.epi > 0.5 && inp.traj == 0;
+    let epi_chem_px = chem_hz * n as f64 * epi_esp_ms / 1000.0;
+    let (shift_x, shift_y) = if is_epi {
+        (0.0, -epi_chem_px * inp.chem)
+    } else {
+        (chem_px * inp.chem, 0.0)
+    };
     for iy in 0..n {
         for ix in 0..n {
             let kx = ix as f64 - n as f64 / 2.0;
-            let ramp = C::polar(1.0, -2.0 * std::f64::consts::PI * kx * shift_px / n as f64);
+            let ky = iy as f64 - n as f64 / 2.0;
+            let ramp = C::polar(1.0,
+                -2.0 * std::f64::consts::PI * (kx * shift_x + ky * shift_y) / n as f64);
             let idx = iy * n + ix;
             kspace[idx] = kspace[idx] + kfat[idx] * ramp;
         }
@@ -494,6 +541,9 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let mut pnp_iterations = 0.0f64;
     let mut pnp_strength = 0.0f64;
     let mut traj_samples = n as f64;
+    // phase-encode lines actually measured before pf/acq truncation
+    let mut base_lines = n as f64;
+    let accelerated = inp.traj == 0 && inp.recon > 0 && inp.undersample > 1.0;
     let (recon, acquired) = if inp.traj > 0 {
         let (recon, grid, shots) =
             advanced::trajectory_recon(&kspace, n, &inp, sigma_k);
@@ -504,24 +554,28 @@ pub fn simulate(inp_raw: &Input) -> Output {
             advanced2::pnp_recon(&kspace, n, &inp, sigma_k);
         pnp_iterations = iters as f64;
         pnp_strength = strength;
+        base_lines = n as f64 / inp.undersample;
         (recon, acquired)
     } else if inp.recon == 2 && inp.undersample > 1.0 {
         let clean = fft::kspace_to_image(&kspace, n);
-        let (recon, coil0_k, kerr) =
+        let (recon, coil0_k, kerr, lines) =
             advanced::grappa_recon(&clean, n, &inp, sigma_k);
         grappa_kernel_err = kerr;
+        base_lines = lines as f64;
         (recon, coil0_k)
     } else if inp.recon == 3 && inp.undersample > 1.0 {
         let (recon, acquired, iters, lambda) =
             advanced::cs_recon(&kspace, n, &inp, sigma_k);
         cs_iterations = iters as f64;
         cs_lambda = lambda;
+        base_lines = n as f64 / inp.undersample;
         (recon, acquired)
     } else if inp.recon == 1 && inp.undersample > 1.0 {
         let clean = fft::kspace_to_image(&kspace, n);
         let (recon, coil0_k, g) =
             advanced::sense_recon(&clean, &tissue_map, n, &inp, sigma_k);
         gfactor_mean = g;
+        base_lines = n as f64 / inp.undersample.round().clamp(2.0, 4.0);
         (recon, coil0_k)
     } else {
     // Cartesian: masks, motion, noise, EPI echo-train effects
@@ -530,6 +584,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let mut row_order: Vec<usize> = (0..n).collect();
     row_order.sort_by_key(|&iy| ((iy as i64 - n as i64 / 2).abs(), iy));
     let keep_rows = ((inp.acq * n as f64).round() as usize).clamp(1, n);
+    base_lines = n as f64 / r_und as f64;
     let mut row_acquired = vec![false; n];
     for &iy in row_order.iter().take(keep_rows) {
         row_acquired[iy] = true;
@@ -542,8 +597,9 @@ pub fn simulate(inp_raw: &Input) -> Output {
         if r_und > 1 && ky.rem_euclid(r_und) != 0 {
             keep = false;
         }
-        // partial Fourier: drop the most negative ky lines
-        if (ky as f64) < -(inp.partial_fourier * n as f64 / 2.0) {
+        // partial Fourier: measure fraction pf of all lines, i.e. drop
+        // the most negative ky (pf = 0.5 is exactly half of k-space)
+        if (ky as f64) < pf_first_ky(&inp, n) {
             keep = false;
         }
         // motion: phase + amplitude error varying line to line
@@ -566,8 +622,11 @@ pub fn simulate(inp_raw: &Input) -> Output {
                 if inp.epi > 0.5 {
                     // T2* decay across the echo train apodises ky (PE blur);
                     // alternating-line phase error -> Nyquist ghost at FOV/2
-                    let t_line_ms = (ky.abs() as f64) * epi_esp_ms;
-                    val = val * (-t_line_ms / 65.0).exp();
+                    // spin-echo EPI peaks at ky = 0 and dephases both ways;
+                    // gradient-echo EPI decays monotonically through TE.
+                    let t_line_ms = ky as f64 * epi_esp_ms;
+                    let t_eff = if inp.seq == SEQ_GRE { t_line_ms } else { t_line_ms.abs() };
+                    val = val * (-t_eff / 65.0).exp();
                     if ky.rem_euclid(2) == 1 {
                         val = val * C::polar(1.0, 0.22);
                     }
@@ -579,8 +638,36 @@ pub fn simulate(inp_raw: &Input) -> Output {
             }
         }
     }
-    let recon = fft::kspace_to_image(&acquired, n);
+    let recon = if inp.partial_fourier < 1.0 && r_und == 1 && inp.acq >= 1.0 {
+        advanced::pocs_recon(&acquired, n, pf_first_ky(&inp, n))
+    } else {
+        fft::kspace_to_image(&acquired, n)
+    };
     (recon, acquired)
+    };
+    // Accelerated reconstructions work on the full extent; the line /
+    // radius / partial-Fourier limits then truncate their k-space so the
+    // console controls behave the same for every reconstruction.
+    let (recon, acquired) = if accelerated
+        && (inp.acq < 1.0 || inp.kkeep < 1.0 || inp.partial_fourier < 1.0)
+    {
+        let mut k = fft::image_to_kspace(&recon, n);
+        let mut acquired = acquired;
+        let keep_rows = ((inp.acq * n as f64).round() as i64).clamp(1, n as i64);
+        for iy in 0..n {
+            let ky = iy as i64 - n as i64 / 2;
+            let row_ok = 2 * ky.abs() <= keep_rows && (ky as f64) >= pf_first_ky(&inp, n);
+            for ix in 0..n {
+                let kr = (ix as f64 - n as f64 / 2.0).hypot(ky as f64);
+                if !row_ok || kr > inp.kkeep * n as f64 / 2.0 * 1.4143 {
+                    k[iy * n + ix] = C::default();
+                    acquired[iy * n + ix] = C::default();
+                }
+            }
+        }
+        (fft::kspace_to_image(&k, n), acquired)
+    } else {
+        (recon, acquired)
     };
 
     let mut image = vec![0.0; n * n];
@@ -632,15 +719,23 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let sig_bone = sig_of(phantom::T_BONE as usize, 0.0, 0.0);
 
     let sigma_stat = noise_sigma(&Input { noise_pct: inp.noise_pct.max(1.0), ..inp });
-    let snr = sig_wm / sigma_stat.max(1e-9);
-    let cnr = (sig_wm - sig_gm).abs() / sigma_stat.max(1e-9);
-    let cnr_lesion = (sig_lesion - sig_wm).abs() / sigma_stat.max(1e-9);
+    // SNR ~ sqrt(samples measured): acceleration costs sqrt(R) (g on top
+    // for coil unfolding), partial Fourier sqrt(1/pf), 3D slabs gain sqrt(Nz)
+    let line_fraction = if inp.traj > 0 {
+        1.0 / inp.undersample
+    } else {
+        base_lines / n as f64 * inp.partial_fourier
+    };
+    let snr_scale = line_fraction.sqrt() / gfactor_mean.max(1.0) * snr_factor / sigma_stat.max(1e-9);
+    let snr = sig_wm * snr_scale;
+    let cnr = (sig_wm - sig_gm).abs() * snr_scale;
+    let cnr_lesion = (sig_lesion - sig_wm).abs() * snr_scale;
 
     let p_wm = tissue_props(phantom::T_WM as usize, inp.b0, inp.gd, 0.02);
     let p_csf = tissue_props(phantom::T_CSF as usize, inp.b0, 0.0, 0.0);
     let p_fat = tissue_props(phantom::T_FAT as usize, inp.b0, 0.0, 0.0);
 
-    let lines = n as f64 * inp.partial_fourier * inp.acq / inp.undersample;
+    let lines = base_lines * inp.partial_fourier * inp.acq;
     // SE/IR are acquired as turbo spin echo (echo-train length 12);
     // DWI as single-shot EPI (one TR per direction set). GRE/bSSFP/PC
     // fill one k-space line per TR. See docs/MODEL.md D9.
@@ -664,19 +759,22 @@ pub fn simulate(inp_raw: &Input) -> Output {
     };
     let scan_time = scan_time
         * if inp.slice_mode == 1 { inp.slices } else { packages };
-    let flip_eff = match inp.seq {
-        SEQ_SE | SEQ_DWI => 90.0 + 180.0,
-        SEQ_IR => 180.0 + 90.0 + 180.0,
-        _ => inp.flip_deg,
+    // RF energy adds per pulse: sum of flip^2, not (sum of flips)^2
+    let sq = |a: f64| a * a;
+    let se_energy = sq(90.0) + sq(180.0);
+    let flip_energy = match inp.seq {
+        SEQ_SE | SEQ_DWI => se_energy,
+        SEQ_IR => se_energy + sq(180.0),
+        _ => sq(inp.flip_deg),
     };
-    let sar = (inp.b0 / 1.5).powi(2) * (flip_eff / 270.0).powi(2) * (1000.0 / inp.tr_ms) * 2.0;
+    let sar = (inp.b0 / 1.5).powi(2) * (flip_energy / se_energy) * (1000.0 / inp.tr_ms) * 2.0;
 
     let mut header = [0.0f64; 64];
     header[0] = n as f64;
     header[1] = inp.seq as f64;
     header[2] = larmor;
     header[3] = chem_hz;
-    header[4] = chem_px * inp.chem;
+    header[4] = if is_epi { epi_chem_px } else { chem_px } * inp.chem;
     header[5] = scan_time;
     header[6] = inp.fov_mm / n as f64;
     header[7] = snr;
@@ -768,7 +866,12 @@ pub fn simulate(inp_raw: &Input) -> Output {
 
     // ---- tractography + v0.3 stats ----
     let (tract_data, tract_lengths, tract_count, tract_mean_len) =
-        advanced::tractography(&angle_map, &fa_map, &tissue_map, n, inp.crossing > 0.5);
+        if inp.in_volume {
+            // stack slices only need the image: skip panel-only work
+            (Vec::new(), Vec::new(), 0, 0.0)
+        } else {
+            advanced::tractography(&angle_map, &fa_map, &tissue_map, n, inp.crossing > 0.5)
+        };
     let mut stats2 = [0.0f64; 16];
     stats2[0] = grappa_kernel_err;
     stats2[1] = cs_iterations;
@@ -780,6 +883,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
     stats2[7] = slice_fwhm;
     stats2[8] = slice_signal_factor;
     stats2[9] = packages;
+    stats2[10] = line_fraction;
 
     // ---- v0.4: MRF / MRS / perfusion / fMRI (gated by toggles) ----
     let sigma_stat2 = noise_sigma(&inp);
@@ -814,7 +918,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let mut perf_data = vec![0.0f64; 180];
     let mut cbf_map = vec![0.0f64; n * n];
     if inp.perf > 0 {
-        let r = advanced2::perfusion(&inp, &tissue_map, n, sigma_stat2);
+        let r = advanced2::perfusion(&inp, &tissue_map, sigma_stat2);
         perf_data = r.curve;
         cbf_map = r.cbf_map;
         stats3[15] = r.cbf_gm;
@@ -839,7 +943,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let mut stats4 = [0.0f64; 24];
     let mut qsm_map = vec![0.0f64; n * n];
     if inp.qsm > 0.5 {
-        let r = advanced3::qsm(&tissue_map, n);
+        let r = advanced3::qsm(&tissue_map, n, inp.phantom == 0);
         qsm_map = r.chi_map;
         stats4[0] = r.wm_ppb;
         stats4[1] = r.iron_ppb;
@@ -888,13 +992,11 @@ pub fn simulate(inp_raw: &Input) -> Output {
     }
 
     // ---- contrast curves ----
+    let curve_pts = if inp.in_volume { 0 } else { 64 };
     let mut curve_x_te = Vec::with_capacity(64);
     let mut curves_te = Vec::with_capacity(6 * 64);
-    for &t in CURVE_TISSUES.iter() {
-        let _ = t;
-    }
     let mut te_curves: Vec<Vec<f64>> = vec![Vec::with_capacity(64); 6];
-    for i in 0..64 {
+    for i in 0..curve_pts {
         let te = 300.0 * i as f64 / 63.0;
         curve_x_te.push(te);
         for (ci, &t) in CURVE_TISSUES.iter().enumerate() {
@@ -909,7 +1011,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let mut curve_x_tr = Vec::with_capacity(64);
     let mut curves_tr = Vec::with_capacity(6 * 64);
     let mut tr_curves: Vec<Vec<f64>> = vec![Vec::with_capacity(64); 6];
-    for i in 0..64 {
+    for i in 0..curve_pts {
         let tr = 10.0 * (600.0f64).powf(i as f64 / 63.0); // 10..6000 log
         curve_x_tr.push(tr);
         for (ci, &t) in CURVE_TISSUES.iter().enumerate() {
@@ -923,7 +1025,11 @@ pub fn simulate(inp_raw: &Input) -> Output {
     }
 
     // ---- Bloch trajectory + ensemble signal for probe tissue ----
-    let (bloch_flat, signal_flat) = bloch_curves(&inp);
+    let (bloch_flat, signal_flat) = if inp.in_volume {
+        (Vec::new(), Vec::new())
+    } else {
+        bloch_curves(&inp)
+    };
 
     // ---- tissue table ----
     let mut tissue_table = Vec::with_capacity(N_TISSUES * 6);
@@ -946,7 +1052,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
                 mrf: 0.0, mrs: 0.0, perf: 0, fmri: 0.0, qsm: 0.0,
                 cest: 0.0, c13: 0.0, fus: 0.0, tracts: 0.0,
                 cardiac_phase: -1.0, map_mode: 0, dixon: 0.0, epi: 0.0,
-                ..inp.clone()
+                ..inp
             };
             let out = simulate(&sub);
             volume[k * 4096..(k + 1) * 4096].copy_from_slice(&out.image);
@@ -992,13 +1098,10 @@ pub fn simulate(inp_raw: &Input) -> Output {
     }
 }
 
-fn circ_dist(x: f64, y: f64, cx: f64, cy: f64) -> f64 {
-    ((x - cx).powi(2) + (y - cy).powi(2)).sqrt()
-}
-
 /// Image-domain noise sigma (signal units). Proxy scaling, documented:
-/// SNR ~ B0 * voxel_area * sqrt(NEX / bandwidth); normalised so that
-/// noise_pct = 1 at 1.5 T, 128 matrix, 240 FOV, 250 Hz/px gives
+/// SNR ~ B0 * voxel_area * sqrt(N_phase * NEX / bandwidth_per_pixel), so at
+/// fixed FOV sigma grows as N^1.5 and at fixed N as 1/FOV^2. Normalised so
+/// that noise_pct = 1 at 1.5 T, 128 matrix, 240 FOV, 250 Hz/px gives
 /// sigma = 0.0035 (WM SNR ~ 60-100 depending on weighting).
 pub fn noise_sigma(inp: &Input) -> f64 {
     if inp.noise_pct <= 0.0 {
@@ -1008,8 +1111,26 @@ pub fn noise_sigma(inp: &Input) -> f64 {
         * (inp.bandwidth / 250.0).sqrt()
         / inp.nex.sqrt()
         * (1.5 / inp.b0)
-        * (inp.matrix as f64 / 128.0)
-        * (240.0 / inp.fov_mm)
+        * (inp.matrix as f64 / 128.0).powf(1.5)
+        * (240.0 / inp.fov_mm).powi(2)
+}
+
+/// First (most negative) ky measured for the current partial-Fourier fraction.
+fn pf_first_ky(inp: &Input, n: usize) -> f64 {
+    -(2.0 * inp.partial_fourier - 1.0) * n as f64 / 2.0
+}
+
+/// Magnetisation just before a +a pulse in the settled bSSFP train, so the
+/// Bloch panel shows the steady state rather than its start-up transient.
+fn bssfp_start(p: &Props, pd: f64, flip_deg: f64, tr: f64) -> Vec3 {
+    let mut m = Vec3::new(0.0, 0.0, pd);
+    let pairs = ((3.0 * p.t1 / tr).ceil() as usize).clamp(4, 4000);
+    for _ in 0..pairs {
+        for a in [flip_deg, -flip_deg] {
+            m = bloch::free(bloch::rf_pulse(m, a, 0.0), tr, p.t1, p.t2, pd, 0.0);
+        }
+    }
+    m
 }
 
 /// Pulse train + sampling window for the Bloch / FID visualisation.
@@ -1019,9 +1140,9 @@ fn bloch_curves(inp: &Input) -> (Vec<f64>, Vec<f64>) {
     let (pulses, t_end, m_start) = match inp.seq {
         SEQ_IR => (
             vec![
-                Pulse { t_ms: 0.0, flip_deg: 180.0, phase_deg: 0.0 },
-                Pulse { t_ms: inp.ti_ms, flip_deg: 90.0, phase_deg: 0.0 },
-                Pulse { t_ms: inp.ti_ms + inp.te_ms / 2.0, flip_deg: 180.0, phase_deg: 90.0 },
+                Pulse { t_ms: 0.0, flip_deg: 180.0, phase_deg: 0.0, spoil: false },
+                Pulse { t_ms: inp.ti_ms, flip_deg: 90.0, phase_deg: 0.0, spoil: false },
+                Pulse { t_ms: inp.ti_ms + inp.te_ms / 2.0, flip_deg: 180.0, phase_deg: 90.0, spoil: false },
             ],
             inp.ti_ms + inp.te_ms * 1.7,
             Vec3::new(0.0, 0.0, pd),
@@ -1032,7 +1153,7 @@ fn bloch_curves(inp: &Input) -> (Vec<f64>, Vec<f64>) {
             let mz_ss = pd * (1.0 - e1) / (1.0 - a.to_radians().cos() * e1);
             (
                 (0..3)
-                    .map(|k| Pulse { t_ms: k as f64 * inp.tr_ms, flip_deg: a, phase_deg: 0.0 })
+                    .map(|k| Pulse { t_ms: k as f64 * inp.tr_ms, flip_deg: a, phase_deg: 0.0, spoil: true })
                     .collect(),
                 inp.tr_ms * 2.6,
                 Vec3::new(0.0, 0.0, mz_ss),
@@ -1046,17 +1167,18 @@ fn bloch_curves(inp: &Input) -> (Vec<f64>, Vec<f64>) {
                         t_ms: k as f64 * inp.tr_ms,
                         flip_deg: if k % 2 == 0 { a } else { -a },
                         phase_deg: 0.0,
+                        spoil: false,
                     })
                     .collect(),
                 inp.tr_ms * 5.5,
-                Vec3::new(0.0, 0.0, pd * 0.6),
+                bssfp_start(&p, pd, a, inp.tr_ms),
             )
         }
         _ => (
             // SE / DWI: 90 - TE/2 - 180 - TE/2 echo
             vec![
-                Pulse { t_ms: 0.0, flip_deg: 90.0, phase_deg: 0.0 },
-                Pulse { t_ms: inp.te_ms / 2.0, flip_deg: 180.0, phase_deg: 90.0 },
+                Pulse { t_ms: 0.0, flip_deg: 90.0, phase_deg: 0.0, spoil: false },
+                Pulse { t_ms: inp.te_ms / 2.0, flip_deg: 180.0, phase_deg: 90.0, spoil: false },
             ],
             inp.te_ms * 1.8,
             Vec3::new(0.0, 0.0, pd),
@@ -1149,8 +1271,8 @@ pub fn validate() -> Vec<(&'static str, f64, f64, f64)> {
     a.push(("T2 decay Mxy(TE=T2)", m.mxy(), 0.3679, 1e-4));
     // spin echo refocuses T2* dephasing: echo = exp(-TE/T2), FID would be exp(-TE/T2*)
     let pulses = [
-        Pulse { t_ms: 0.0, flip_deg: 90.0, phase_deg: 0.0 },
-        Pulse { t_ms: 40.0, flip_deg: 180.0, phase_deg: 90.0 },
+        Pulse { t_ms: 0.0, flip_deg: 90.0, phase_deg: 0.0, spoil: false },
+        Pulse { t_ms: 40.0, flip_deg: 180.0, phase_deg: 90.0, spoil: false },
     ];
     let ens = bloch::ensemble_signal(&pulses, 80.0, 0.5, 850.0, 80.0, 20.0, 1.0, Vec3::new(0.0, 0.0, 1.0), 401);
     let echo = ens.iter().min_by(|x, y| (x.0 - 80.0).abs().partial_cmp(&(y.0 - 80.0).abs()).unwrap()).unwrap().1;
