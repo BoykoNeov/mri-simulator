@@ -1,9 +1,9 @@
-# MRI Simulator v0.11.0
+# MRI Simulator v0.12.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows
 desktop and in the browser (WASM) with identical physics, so the two
-can never drift apart. Checked by 104 validation anchors
+can never drift apart. Checked by 107 validation anchors
 (`mri validate`), each labelled analytic, independent, trend or
 regression so a pass is not oversold; simplifications are documented in `docs/MODEL.md`.
 
@@ -21,7 +21,7 @@ Educational simulator — not for diagnosis.
   `mri-gui.exe`. It serves the interactive UI on 127.0.0.1 and opens
   your browser. Fully offline. Close the console window to stop it.
   (Prebuilt executables are not in this repository.)
-- **CLI**: `mri validate` (104 labelled anchors), `mri presets`,
+- **CLI**: `mri validate` (107 labelled anchors), `mri presets`,
   `mri sim t2-se` (also `t1-se`, `t2-conventional`, `tse-blur`, `flair`, `stir`, `gre-t2star`, `tof`,
   `dwi-b1000`, `bssfp`, `phase-contrast`, `post-gd`, `radial`, `spiral`,
   `sense-r3`, `dti`, `epi`, `dixon`, `t2-map`, `grappa-r3`, `cs-r4`,
@@ -47,6 +47,9 @@ Educational simulator — not for diagnosis.
   in bSSFP, flow void vs inflow enhancement, velocity wrap in PC.
 - Field strength 0.55/1.5/3/7 T: T1 lengthening, SNR, chemical shift
   and susceptibility scaling, SAR proxy.
+- A 3D head: axial, sagittal and coronal slices at any position, 1-20 mm
+  thick, planned by clicking in two reference views. Thick slices average
+  through their depth (partial volume) and hide a small lesion.
 - Four phantoms: brain (tumor + acute infarct), knee, resolution grid,
   abdomen. Click any voxel to probe its tissue and load it into the
   Bloch view. Drag on the image for window/level.
@@ -96,7 +99,7 @@ Cross-building the Windows executables from Linux uses the
 - `src/tse.rs` — turbo spin echo: EPG echo train, k-space echo order
 - `src/validate.rs` — the validation anchors and their labels
 - `src/reference.rs` — independent solvers the anchors compare with
-- `src/wasm.rs` — hand-written WASM exports (51 f64 params in, flat
+- `src/wasm.rs` — hand-written WASM exports (54 f64 params in, flat
   f64 buffer out; layout documented in `flatten`)
 - `src/ui.html` — the whole interactive UI (dual WASM / desktop API)
 - `tests/science.rs` — checks against independent brute-force solutions

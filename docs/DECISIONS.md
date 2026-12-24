@@ -263,3 +263,23 @@
   its size is illustrative: no measured fat T2 against echo spacing was found.
 - D57. CI rebuilds index.html and compares it byte for byte; the toolchain
   is pinned to make that possible.
+
+## v0.12.0 — 3D head, slice planes, slice thickness
+
+- D58. The brain is a 3D object (`brain3`); any axial, sagittal or coronal
+  slice is a cut of it. This replaces the shrink-and-drift stack of D39 for
+  the brain. Knee, grid and abdomen stay 2D and keep the old stack.
+- D59. The cut at z = 0 equals the former 2D brain exactly: with averaging
+  switched off, images from seven brain protocols match v0.11.0 bit for bit.
+- D60. A slice averages through its thickness. At the default 5 mm this changes
+  the brain images by 3-6% (RMS) against v0.11.0, mostly at slanted edges. The PnP
+  alias regression value moved from 0.1920 to 0.1856 for this reason only.
+- D61. A 6 mm enhancing nodule sits 36 mm above the centre, so thickness has a
+  visible cost. Its contrast at 20 mm matches the profile-weighted fraction
+  of the slice it fills.
+- D62. Stack slices lie at their true positions, up to 24. The "pole/centre
+  mean" regression anchor is gone; an end slice is now checked against a
+  single scan at its position.
+- D63. Turbo spin echo keeps one water image per tissue group instead of one
+  group per voxel, because a voxel can now hold several tissues.
+- D64. The QSM sources exist on axial slices near the centre only.

@@ -157,10 +157,15 @@ pub struct Response {
 pub fn response(t: &Train, inp: &Input, p: &Props) -> Rc<Response> {
     thread_local! {
         static MEMO: RefCell<HashMap<[u64; 7], Rc<Response>>> = RefCell::new(HashMap::new());
+        // neighbouring voxels are mostly the same tissue
+        static LAST: RefCell<Option<([u64; 7], Rc<Response>)>> = const { RefCell::new(None) };
     }
     let ti = if inp.seq == SEQ_IR { inp.ti_ms } else { -1.0 };
     let key = [p.t1, p.t2, inp.tr_ms, ti, t.esp, t.refoc, t.etl as f64].map(f64::to_bits);
-    MEMO.with(|m| {
+    if let Some(hit) = LAST.with(|l| l.borrow().as_ref().filter(|l| l.0 == key).map(|l| l.1.clone())) {
+        return hit;
+    }
+    let found = MEMO.with(|m| {
         let mut m = m.borrow_mut();
         if m.len() > 2000 {
             m.clear();
@@ -171,7 +176,9 @@ pub fn response(t: &Train, inp: &Input, p: &Props) -> Rc<Response> {
                 Rc::new(Response { mz: t.mz_before_90(inp, p, mz_end), echoes })
             })
             .clone()
-    })
+    });
+    LAST.with(|l| *l.borrow_mut() = Some((key, found.clone())));
+    found
 }
 
 /// Which echo (1-based) fills each phase-encode row. `first` is the first row
@@ -226,24 +233,21 @@ pub fn row_weights(order: &[usize], t: &Train, echoes: &[f64]) -> Vec<f64> {
     order.iter().map(|&e| echoes[e - 1] / c).collect()
 }
 
-/// k-space of an image whose pixels fall into tissue groups, each with its
-/// own weighting of the phase-encode rows. `prepare` applies any linear step
-/// (distortion) to a group's image before the transform.
+/// k-space of an image given as one part per tissue group, each with its own
+/// weighting of the phase-encode rows. `prepare` applies any linear step
+/// (distortion) to a part before the transform.
 pub fn weighted_kspace(
-    img: &[C],
+    parts: &[Vec<C>],
     n: usize,
-    group: &[usize],
     weights: &[Vec<f64>],
     prepare: impl Fn(Vec<C>) -> Vec<C>,
 ) -> Vec<C> {
     let mut sum = vec![C::default(); n * n];
-    for (g, w) in weights.iter().enumerate() {
-        let part: Vec<C> = img.iter().zip(group)
-            .map(|(v, &k)| if k == g { *v } else { C::default() }).collect();
+    for (part, w) in parts.iter().zip(weights) {
         if part.iter().all(|v| v.re == 0.0 && v.im == 0.0) {
             continue;
         }
-        let k = fft::image_to_kspace(&prepare(part), n);
+        let k = fft::image_to_kspace(&prepare(part.clone()), n);
         for (i, v) in k.into_iter().enumerate() {
             sum[i] = sum[i] + v * w[i / n];
         }

@@ -1273,18 +1273,21 @@ fn rf_profile_table() -> Vec<f64> {
         .collect()
 }
 
+/// RF profile amplitude at `z` slice thicknesses from the centre.
+pub fn slice_weight(z: f64) -> f64 {
+    let table = PROFILE.get_or_init(rf_profile_table);
+    let u = z.abs() / PROFILE_DZ;
+    let i = (u as usize).min(table.len() - 2);
+    let f = (u - i as f64).min(1.0);
+    table[i] * (1.0 - f) + table[i + 1] * f
+}
+
 /// Slice profile of a windowed-sinc RF pulse (time-bandwidth product 4)
 /// under the small-tip approximation: profile = FT of the RF envelope.
 /// Returns (profile points 64x2 (z, amplitude), FWHM in thickness units,
 /// crosstalk fraction for the given gap).
 pub fn slice_profile(gap_pct: f64) -> (Vec<f64>, f64, f64) {
-    let table = PROFILE.get_or_init(rf_profile_table);
-    let profile_at = |z: f64| -> f64 {
-        let u = z.abs() / PROFILE_DZ;
-        let i = (u as usize).min(table.len() - 2);
-        let f = (u - i as f64).min(1.0);
-        table[i] * (1.0 - f) + table[i + 1] * f
-    };
+    let profile_at = slice_weight;
     let mut pts = Vec::with_capacity(128);
     let mut raw: Vec<f64> = Vec::with_capacity(64);
     for i in 0..64 {

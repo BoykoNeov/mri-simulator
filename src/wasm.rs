@@ -1,5 +1,5 @@
 //! Hand-written WASM exports: zero imports, no wasm-bindgen.
-//! The browser calls `mri_sim(...)` with 51 f64 parameters (order below),
+//! The browser calls `mri_sim(...)` with 54 f64 parameters (order below),
 //! then reads `mri_len()` f64 values from the returned pointer
 //! (layout: see `flatten` in lib.rs / README).
 
@@ -24,6 +24,7 @@ pub extern "C" fn mri_sim(
     qsm: f64, cardiac_phase: f64, cest: f64, c13: f64, fus: f64,
     mrf_model: f64, cest_model: f64,
     etl: f64, esp: f64, refoc: f64,
+    plane: f64, pos: f64, thk: f64,
 ) -> *const f64 {
     let input = Input {
         seq: seq as usize,
@@ -77,6 +78,9 @@ pub extern "C" fn mri_sim(
         etl,
         esp_ms: esp,
         refoc_deg: refoc,
+        plane: plane as usize,
+        slice_pos_mm: pos,
+        slice_mm: thk,
         slice_z: 0.0,
         in_volume: false,
     };

@@ -32,7 +32,7 @@ use bloch::{chem_shift_hz, ernst_angle_deg, larmor_mhz, Pulse, Vec3};
 use fft::C;
 pub use validate::{validate, validate_report};
 use tse::Train;
-use phantom::{phantom_at_z, TISSUE_BASE, N_TISSUES};
+use phantom::{brain_on_slice, phantom_at_z, slice_to_head, Voxel, MM_PER_UNIT, TISSUE_BASE, N_TISSUES};
 
 /// Implant radius in half-FOV units.
 const METAL_RADIUS: f64 = 0.045;
@@ -116,7 +116,14 @@ pub struct Input {
     pub esp_ms: f64,
     /// refocusing flip angle of the turbo train
     pub refoc_deg: f64,
-    /// Internal: through-plane position -1..1 (volume stack)
+    /// Slice orientation: 0 axial, 1 sagittal, 2 coronal (brain phantom only)
+    pub plane: usize,
+    /// Slice centre along the plane's normal, mm: toward the top (axial),
+    /// the patient's left (sagittal) or the back (coronal)
+    pub slice_pos_mm: f64,
+    /// Slice (or 3D partition) thickness, mm
+    pub slice_mm: f64,
+    /// Internal: stack position -1..1 for the 2D phantoms
     pub slice_z: f64,
     /// Internal: recursion guard for volume stack
     pub in_volume: bool,
@@ -138,7 +145,8 @@ impl Default for Input {
             gap_pct: 20.0, mrf: 0.0, mrs: 0.0, crossing: 0.0, perf: 0,
             fmri: 0.0, qsm: 0.0, cardiac_phase: -1.0, cest: 0.0, c13: 0.0,
             fus: 0.0, mrf_model: 1.0, cest_model: 1.0,
-            etl: 1.0, esp_ms: 10.0, refoc_deg: 180.0, slice_z: 0.0, in_volume: false,
+            etl: 1.0, esp_ms: 10.0, refoc_deg: 180.0,
+            plane: 0, slice_pos_mm: 0.0, slice_mm: 5.0, slice_z: 0.0, in_volume: false,
         }
     }
 }
@@ -202,6 +210,14 @@ impl Input {
         self.mrf_model = self.mrf_model.clamp(0.0, 1.0);
         self.cest_model = self.cest_model.clamp(0.0, 1.0);
         self.refoc_deg = self.refoc_deg.clamp(60.0, 180.0);
+        self.slice_mm = self.slice_mm.clamp(1.0, 20.0);
+        self.plane = self.plane.min(2);
+        self.slice_pos_mm = self.slice_pos_mm.clamp(-120.0, 120.0);
+        if self.phantom != 0 {
+            // knee, grid and abdomen are single pictures
+            self.plane = 0;
+            self.slice_pos_mm = 0.0;
+        }
         // an echo needs time for its readout (1/bandwidth) plus the
         // refocusing pulse and crushers
         self.esp_ms = self.esp_ms.clamp(4.0, 30.0).max(1000.0 / self.bandwidth + 3.0);
@@ -270,11 +286,12 @@ pub fn sequence_signal(
     df_hz: f64,
     flow_cm_s: f64,
 ) -> (f64, f64) {
-    sequence_signal_fa(inp, p, df_hz, flow_cm_s, 0.0, 0.0)
+    sequence_signal_fa(inp, p, df_hz, flow_cm_s, 0.0, 0.0, 1.0)
 }
 
 /// As `sequence_signal`, with diffusion-tensor anisotropy for DWI:
-/// apparent ADC along the gradient direction from the voxel tensor.
+/// apparent ADC along the (in-plane) gradient direction from the voxel tensor.
+/// `fiber_in_plane` is the length of the fibre direction within the image.
 pub fn sequence_signal_fa(
     inp: &Input,
     p: &Props,
@@ -282,6 +299,7 @@ pub fn sequence_signal_fa(
     flow_cm_s: f64,
     fa: f64,
     fiber_angle_deg: f64,
+    fiber_in_plane: f64,
 ) -> (f64, f64) {
     let tr = inp.tr_ms;
     let te = inp.te_ms;
@@ -290,7 +308,7 @@ pub fn sequence_signal_fa(
     let r2star = 1.0 / p.t2star + 0.35 * df_hz.abs() / 1000.0;
     let t2star_local = 1.0 / r2star;
     let v_mm_s = flow_cm_s.abs() * inp.flow * 10.0;
-    let slice_mm = 5.0;
+    let slice_mm = inp.slice_mm;
     if let Some(t) = Train::of(inp) {
         let r = tse::response(&t, inp, p);
         let washout = (v_mm_s * (t.te_eff() / 2000.0) / slice_mm).clamp(0.0, 1.0);
@@ -301,8 +319,11 @@ pub fn sequence_signal_fa(
         SEQ_SE | SEQ_DWI => {
             let mut s = p.pd * (1.0 - e1) * (-te / p.t2).exp();
             if inp.seq == SEQ_DWI {
-                let adc_dir = advanced::directional_adc(
-                    p.adc, fa, inp.dti_angle, fiber_angle_deg);
+                // ADC = perp + (par - perp) cos^2, and tilting the fibre out of
+                // the image scales cos^2 by the in-plane part squared
+                let along = |angle| advanced::directional_adc(p.adc, fa, inp.dti_angle, angle);
+                let w = fiber_in_plane * fiber_in_plane;
+                let adc_dir = w * along(fiber_angle_deg) + (1.0 - w) * along(inp.dti_angle + 90.0);
                 s *= (-inp.bvalue * adc_dir / 1000.0).exp();
             }
             // flow void: spins excited by 90 leave before the 180 / readout
@@ -365,6 +386,31 @@ pub fn bssfp_signal(p: &Props, flip_deg: f64, tr: f64, te: f64, df_hz: f64) -> C
 
 use advanced::Rng;
 
+/// Through-slice sampling of the brain: (offset mm, weight) pairs, weights
+/// summing to 1. 2D slices follow the RF profile, 3D partitions a box.
+fn slice_samples(inp: &Input) -> Vec<(f64, f64)> {
+    if inp.phantom != 0 {
+        return vec![(0.0, 1.0)];
+    }
+    let slab = inp.slice_mode == 1;
+    let half = if slab { 0.5 } else { 0.75 }; // in slice thicknesses
+    let count = ((2.0 * half * inp.slice_mm / 1.5).ceil() as usize).clamp(3, 15) | 1;
+    let mut samples: Vec<(f64, f64)> = (0..count)
+        .map(|i| {
+            let u = half * ((2 * i + 1) as f64 / count as f64 - 1.0);
+            (u * inp.slice_mm, if slab { 1.0 } else { advanced::slice_weight(u) })
+        })
+        .collect();
+    let sum: f64 = samples.iter().map(|s| s.1).sum();
+    samples.iter_mut().for_each(|s| s.1 /= sum);
+    samples
+}
+
+/// Side of the scout images.
+pub const SCOUT: usize = 96;
+/// Most slices kept in the stored stack.
+pub const STACK_MAX: usize = 24;
+
 pub struct Output {
     pub header: [f64; 64],
     pub image: Vec<f64>,
@@ -400,7 +446,10 @@ pub struct Output {
     pub c13_data: Vec<f64>,      // 180
     pub temp_map: Vec<f64>,      // n x n degC
     pub stats4: Vec<f64>,        // 24
-    pub volume: Vec<f64>,        // 16 x 64 x 64 slice stack
+    pub volume: Vec<f64>,        // STACK_MAX x 64 x 64 slice stack
+    /// tissue labels of the two planes orthogonal to the slice, through the
+    /// head centre: 2 x SCOUT x SCOUT (see `scouts`)
+    pub scout: Vec<f64>,
 }
 
 const CURVE_TISSUES: [usize; 6] = [
@@ -429,7 +478,19 @@ pub fn simulate(inp_raw: &Input) -> Output {
     // because every tissue decays differently along the echo train
     let train = Train::of(&inp);
     let mut groups: Vec<Props> = Vec::new();
-    let mut water_group = vec![0usize; n * n];
+    let mut water_parts: Vec<Vec<C>> = Vec::new(); // water image per group
+    let samples = slice_samples(&inp);
+    // a head has millions of samples but few distinct (tissue, uptake) pairs
+    let mut known: Vec<(u8, f64, Props)> = Vec::new();
+    let mut props_of = |tissue: u8, enhance: f64| -> Props {
+        if let Some(k) = known.iter().position(|k| k.0 == tissue && k.1 == enhance) {
+            return known[k].2;
+        }
+        let p = sequence_props(&inp, tissue as usize, enhance);
+        known.push((tissue, enhance, p));
+        p
+    };
+    let mut in_plane_map = vec![1.0f64; n * n];
     // metal implant dipole centre (image coords), susceptibility source
     let (mx, my) = (0.58, -0.58);
     for iy in 0..n {
@@ -441,14 +502,23 @@ pub fn simulate(inp_raw: &Input) -> Output {
             let mut y = ((iy as f64 + 0.5) / n as f64 * 2.0 - 1.0) * scale;
             x = ((x + 1.0).rem_euclid(2.0)) - 1.0;
             y = ((y + 1.0).rem_euclid(2.0)) - 1.0;
-            let v = phantom_at_z(inp.phantom, x, y, inp.slice_z);
+            let voxel_at = |offset_mm: f64| -> Voxel {
+                if inp.phantom == 0 {
+                    brain_on_slice(inp.plane, x, y, (inp.slice_pos_mm + offset_mm) / MM_PER_UNIT)
+                } else {
+                    phantom_at_z(inp.phantom, x, y, inp.slice_z)
+                }
+            };
+            // labels and maps describe the middle of the slice
+            let v = voxel_at(0.0);
             let idx = iy * n + ix;
             tissue_map[idx] = v.tissue as f64;
             adc_map[idx] = TISSUE_BASE[v.tissue as usize][4];
             fa_map[idx] = v.fa;
             angle_map[idx] = v.fiber_angle_deg;
+            in_plane_map[idx] = v.fiber_in_plane;
             df_est_map[idx] = v.df_ppm * inp.shim * larmor;
-            let mut df_ppm = v.df_ppm * inp.shim;
+            let mut metal_ppm = 0.0;
             let mut in_implant = false;
             if inp.metal > 0.0 {
                 // External field of a magnetised sphere (B0 along image y):
@@ -459,44 +529,55 @@ pub fn simulate(inp_raw: &Input) -> Output {
                 in_implant = r2 < METAL_RADIUS * METAL_RADIUS;
                 if !in_implant {
                     let a3 = METAL_RADIUS.powi(3) / (r2 * r2.sqrt());
-                    df_ppm += inp.metal * 60.0 * a3 * (3.0 * dy * dy / r2 - 1.0);
+                    metal_ppm = inp.metal * 60.0 * a3 * (3.0 * dy * dy / r2 - 1.0);
                 }
             }
-            let df_hz = df_ppm * larmor; // ppm * MHz = Hz
-            df_map[idx] = df_hz;
-            if v.tissue == phantom::T_AIR || in_implant {
+            df_map[idx] = (v.df_ppm * inp.shim + metal_ppm) * larmor; // ppm * MHz = Hz
+            if in_implant {
                 continue; // no protons, no signal
             }
-            let p = sequence_props(&inp, v.tissue as usize, v.enhance);
-            if train.is_some() {
-                let same = |q: &Props| q.t1 == p.t1 && q.t2 == p.t2;
-                water_group[idx] = groups.iter().position(same).unwrap_or_else(|| {
-                    groups.push(p);
-                    groups.len() - 1
-                });
-            }
-            let ff = v.fat_frac.clamp(0.0, 1.0);
-            if ff < 1.0 {
-                let (mag, phase) = sequence_signal_fa(
-                    &inp, &p, df_hz, v.flow_cm_s, v.fa, v.fiber_angle_deg);
-                water[idx] = C::polar(mag * (1.0 - ff) * v.pd_scale, phase);
-            }
-            if ff > 0.0 {
-                let pf = sequence_props(&inp, phantom::T_FAT as usize, 0.02);
-                // bSSFP fat sits chem_hz away on the banding profile; the
-                // other sequences take the shift as a phase at TE below
-                let df_fat = if inp.seq == SEQ_BSSFP { df_hz - chem_hz } else { df_hz };
-                let (mag, phase) = sequence_signal(&inp, &pf, df_fat, 0.0);
-                // fat-water phase accrual at TE (gradient echo only;
-                // the spin-echo 180 refocuses it, displacement remains;
-                // phase contrast cancels it in the subtraction)
-                let fw_phase = if inp.seq == SEQ_GRE {
-                    -2.0 * std::f64::consts::PI * chem_hz * inp.te_ms / 1000.0
-                } else {
-                    0.0
-                };
-                let sat = 1.0 - 0.95 * inp.fat_sat;
-                fat[idx] = C::polar(mag * ff * v.pd_scale * sat, phase + fw_phase);
+            // the voxel signal is the complex average through the slice
+            // (partial volume), weighted by the slice profile
+            for &(offset, weight) in &samples {
+                let v = if offset == 0.0 { v } else { voxel_at(offset) };
+                if v.tissue == phantom::T_AIR {
+                    continue;
+                }
+                let df_hz = (v.df_ppm * inp.shim + metal_ppm) * larmor;
+                let ff = v.fat_frac.clamp(0.0, 1.0);
+                if ff < 1.0 {
+                    let p = props_of(v.tissue, v.enhance);
+                    let (mag, phase) = sequence_signal_fa(
+                        &inp, &p, df_hz, v.flow_cm_s, v.fa, v.fiber_angle_deg, v.fiber_in_plane);
+                    let s = C::polar(weight * mag * (1.0 - ff) * v.pd_scale, phase);
+                    water[idx] = water[idx] + s;
+                    if train.is_some() {
+                        let same = |q: &Props| q.t1 == p.t1 && q.t2 == p.t2;
+                        let g = groups.iter().position(same).unwrap_or_else(|| {
+                            groups.push(p);
+                            water_parts.push(vec![C::default(); n * n]);
+                            groups.len() - 1
+                        });
+                        water_parts[g][idx] = water_parts[g][idx] + s;
+                    }
+                }
+                if ff > 0.0 {
+                    let pf = props_of(phantom::T_FAT, 0.02);
+                    // bSSFP fat sits chem_hz away on the banding profile; the
+                    // other sequences take the shift as a phase at TE below
+                    let df_fat = if inp.seq == SEQ_BSSFP { df_hz - chem_hz } else { df_hz };
+                    let (mag, phase) = sequence_signal(&inp, &pf, df_fat, 0.0);
+                    // fat-water phase accrual at TE (gradient echo only;
+                    // the spin-echo 180 refocuses it, displacement remains;
+                    // phase contrast cancels it in the subtraction)
+                    let fw_phase = if inp.seq == SEQ_GRE {
+                        -2.0 * std::f64::consts::PI * chem_hz * inp.te_ms / 1000.0
+                    } else {
+                        0.0
+                    };
+                    let sat = 1.0 - 0.95 * inp.fat_sat;
+                    fat[idx] = fat[idx] + C::polar(weight * mag * ff * v.pd_scale * sat, phase + fw_phase);
+                }
             }
         }
     }
@@ -506,7 +587,24 @@ pub fn simulate(inp_raw: &Input) -> Output {
         advanced::dixon_separate(&water, &fat, &df_map, &df_est_map, chem_hz);
     if inp.dixon > 0.5 {
         // display the separated water image; fat image suppressed,
-        // swaps/leakage near metal remain visible
+        // swaps/leakage near metal remain visible. The tissue groups keep
+        // their shares; what leaks in decays like the fat it came from.
+        if train.is_some() {
+            groups.push(sequence_props(&inp, phantom::T_FAT as usize, 0.02));
+            let mut leak = dixon_water.clone();
+            for part in water_parts.iter_mut() {
+                for i in 0..n * n {
+                    let whole = water[i].abs();
+                    if whole > 1e-9 {
+                        // complex ratio separated / original water
+                        let ratio = dixon_water[i] * water[i].conj() * (1.0 / (whole * whole));
+                        part[i] = part[i] * ratio;
+                    }
+                    leak[i] = leak[i] - part[i];
+                }
+            }
+            water_parts.push(leak);
+        }
         water = dixon_water.clone();
         fat = vec![C::default(); n * n];
     }
@@ -545,7 +643,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
         1.0
     };
     if (slice_signal_factor - 1.0).abs() > 1e-9 {
-        for v in water.iter_mut().chain(fat.iter_mut()) {
+        for v in water.iter_mut().chain(fat.iter_mut()).chain(water_parts.iter_mut().flatten()) {
             *v = *v * slice_signal_factor;
         }
     }
@@ -566,8 +664,8 @@ pub fn simulate(inp_raw: &Input) -> Output {
         let w: Vec<Vec<f64>> = groups.iter().map(weights).collect();
         let pf = sequence_props(&inp, phantom::T_FAT as usize, 0.02);
         (
-            tse::weighted_kspace(&water, n, &water_group, &w, &displace),
-            tse::weighted_kspace(&fat, n, &vec![0; n * n], &[weights(&pf)], &displace),
+            tse::weighted_kspace(&water_parts, n, &w, &displace),
+            tse::weighted_kspace(std::slice::from_ref(&fat), n, &[weights(&pf)], &displace),
         )
     } else {
         (fft::image_to_kspace(&water, n), fft::image_to_kspace(&fat, n))
@@ -903,7 +1001,7 @@ pub fn simulate(inp_raw: &Input) -> Output {
     header[47] = inp.undersample.sqrt();
     header[48] = 1000.0 / chem_hz; // fat-water period ms
     header[49] = p_wm.t2star;
-    header[50] = (70.0 * inp.flow * 10.0 * inp.tr_ms / 1000.0 / 5.0).clamp(0.0, 1.0);
+    header[50] = (70.0 * inp.flow * 10.0 * inp.tr_ms / 1000.0 / inp.slice_mm).clamp(0.0, 1.0);
     header[51] = sig_muscle;
     header[52] = sig_infarct;
     header[53] = sig_bone;
@@ -948,7 +1046,9 @@ pub fn simulate(inp_raw: &Input) -> Output {
             // stack slices only need the image: skip panel-only work
             (Vec::new(), Vec::new(), 0, 0.0)
         } else {
-            advanced::tractography(&angle_map, &fa_map, &tissue_map, n, inp.crossing > 0.5)
+            // streamlines live in the image: fibres crossing it end them
+            let fa_in_plane: Vec<f64> = fa_map.iter().zip(&in_plane_map).map(|(f, m)| f * m).collect();
+            advanced::tractography(&angle_map, &fa_in_plane, &tissue_map, n, inp.crossing > 0.5)
         };
     let mut stats2 = [0.0f64; 16];
     stats2[0] = grappa_kernel_err;
@@ -1033,7 +1133,11 @@ pub fn simulate(inp_raw: &Input) -> Output {
     let mut stats4 = [0.0f64; 24];
     let mut qsm_map = vec![0.0f64; n * n];
     if inp.qsm > 0.5 {
-        let r = advanced3::qsm(&tissue_map, n, inp.phantom == 0);
+        let r = {
+            // the iron and calcium sources sit on the reference axial slice
+            let reference = inp.phantom == 0 && inp.plane == 0 && inp.slice_pos_mm.abs() < 10.0;
+            advanced3::qsm(&tissue_map, n, reference)
+        };
         qsm_map = r.chi_map;
         stats4[0] = r.wm_ppb;
         stats4[1] = r.iron_ppb;
@@ -1139,21 +1243,26 @@ pub fn simulate(inp_raw: &Input) -> Output {
     }
 
     // ---- multi-slice volume stack (full sim per slice at 64) ----
-    let mut volume = vec![0.0f64; 16 * 64 * 64];
+    let mut volume = vec![0.0f64; STACK_MAX * 64 * 64];
     let mut vol_count = 0usize;
     if !inp.in_volume && inp.slices > 1.0 {
-        vol_count = (inp.slices.round() as usize).min(16);
+        vol_count = (inp.slices.round() as usize).min(STACK_MAX);
+        let spacing = slice_spacing_mm(&inp);
         for k in 0..vol_count {
-            let z = if vol_count > 1 {
-                -1.0 + 2.0 * k as f64 / (vol_count - 1) as f64
-            } else { 0.0 };
+            let from_centre = k as f64 - (vol_count - 1) as f64 / 2.0;
             let sub = Input {
-                matrix: 64, slice_z: z, in_volume: true,
+                matrix: 64, in_volume: true,
+                slice_pos_mm: inp.slice_pos_mm + from_centre * spacing,
+                slice_z: 2.0 * from_centre / (vol_count - 1) as f64,
                 mrf: 0.0, mrs: 0.0, perf: 0, fmri: 0.0, qsm: 0.0,
                 cest: 0.0, c13: 0.0, fus: 0.0, tracts: 0.0,
                 cardiac_phase: -1.0, map_mode: 0, dixon: 0.0, epi: 0.0,
                 ..inp
             };
+            // slices beyond the scanned head stay empty
+            if inp.phantom == 0 && sub.slice_pos_mm.abs() > MM_PER_UNIT {
+                continue;
+            }
             let out = simulate(&sub);
             volume[k * 4096..(k + 1) * 4096].copy_from_slice(&out.image);
         }
@@ -1195,13 +1304,41 @@ pub fn simulate(inp_raw: &Input) -> Output {
         temp_map,
         stats4: stats4.to_vec(),
         volume,
+        scout: if inp.in_volume { Vec::new() } else { scouts(&inp) },
     }
 }
 
+/// Distance between slice centres: 2D slices leave the gap, 3D partitions touch.
+pub fn slice_spacing_mm(inp: &Input) -> f64 {
+    inp.slice_mm * if inp.slice_mode == 1 { 1.0 } else { 1.0 + inp.gap_pct / 100.0 }
+}
+
+/// Tissue labels of the other two planes through the head centre, for slice
+/// planning: axial -> sagittal, coronal; sagittal -> axial, coronal;
+/// coronal -> axial, sagittal. Always the full 240 mm. Zero without a 3D head.
+fn scouts(inp: &Input) -> Vec<f64> {
+    let mut out = vec![0.0; 2 * SCOUT * SCOUT];
+    if inp.phantom == 0 {
+        let planes = (0..3).filter(|&p| p != inp.plane);
+        for (map, plane) in out.chunks_mut(SCOUT * SCOUT).zip(planes) {
+            for (i, t) in map.iter_mut().enumerate() {
+                let at = |k: usize| (k as f64 + 0.5) / SCOUT as f64 * 2.0 - 1.0;
+                *t = brain_on_slice(plane, at(i % SCOUT), at(i / SCOUT), 0.0).tissue as f64;
+            }
+        }
+    }
+    out
+}
+
+/// Head coordinates of an image point, for labs that act at a fixed place.
+pub(crate) fn head_point(inp: &Input, x: f64, y: f64) -> [f64; 3] {
+    slice_to_head(inp.plane, x, y, inp.slice_pos_mm / MM_PER_UNIT)
+}
+
 /// Image-domain noise sigma (signal units). Proxy scaling, documented:
-/// SNR ~ B0 * voxel_area * sqrt(N_phase * NEX / bandwidth_per_pixel), so at
+/// SNR ~ B0 * voxel_volume * sqrt(N_phase * NEX / bandwidth_per_pixel), so at
 /// fixed FOV sigma grows as N^1.5 and at fixed N as 1/FOV^2. Normalised so
-/// that noise_pct = 1 at 1.5 T, 128 matrix, 240 FOV, 250 Hz/px gives
+/// that noise_pct = 1 at 1.5 T, 128 matrix, 240 FOV, 5 mm, 250 Hz/px gives
 /// sigma = 0.0035 (WM SNR ~ 60-100 depending on weighting).
 pub fn noise_sigma(inp: &Input) -> f64 {
     if inp.noise_pct <= 0.0 {
@@ -1213,6 +1350,7 @@ pub fn noise_sigma(inp: &Input) -> f64 {
         * (1.5 / inp.b0)
         * (inp.matrix as f64 / 128.0).powf(1.5)
         * (240.0 / inp.fov_mm).powi(2)
+        * (5.0 / inp.slice_mm)
 }
 
 /// First (most negative) ky measured for the current partial-Fourier fraction.
@@ -1359,5 +1497,6 @@ pub fn flatten(out: &Output) -> Vec<f64> {
     v.extend_from_slice(&out.temp_map);
     v.extend_from_slice(&out.stats4);
     v.extend_from_slice(&out.volume);
+    v.extend_from_slice(&out.scout);
     v
 }

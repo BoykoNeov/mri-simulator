@@ -114,7 +114,7 @@ fn flatten_layout_lengths() {
     for matrix in [64usize, 128, 256] {
         let out = simulate(&Input { matrix, ..Default::default() });
         let flat = flatten(&out);
-        let expect = 64 + 13 * matrix * matrix + 64 + 384 + 64 + 384 + 1024 + 512 + 66 + 48 + 200*64*2 + 200 + 128 + 16 + 400 + 512 + 180 + 240 + 24 + 256 + 180 + 24 + 16*64*64;
+        let expect = 64 + 13 * matrix * matrix + 64 + 384 + 64 + 384 + 1024 + 512 + 66 + 48 + 200*64*2 + 200 + 128 + 16 + 400 + 512 + 180 + 240 + 24 + 256 + 180 + 24 + 24*64*64 + 2*96*96;
         assert_eq!(flat.len(), expect, "matrix {}", matrix);
         assert_eq!(flat[0], matrix as f64);
     }
@@ -271,6 +271,11 @@ fn volume_stack_varies_through_plane() {
         ..Default::default() });
     assert_eq!(out.stats4[23], 9.0);
     let mean = |k: usize| out.volume[k * 4096..(k + 1) * 4096].iter().sum::<f64>();
+    // slices are 6 mm apart; the ones at +-24 mm show different anatomy
+    assert!((mean(0) / mean(8) - 1.0).abs() > 0.02);
+    // the knee is still one picture that shrinks toward the ends
+    let knee = simulate(&Input { slices: 9.0, noise_pct: 0.0, matrix: 64, phantom: 1, ..Default::default() });
+    let mean = |k: usize| knee.volume[k * 4096..(k + 1) * 4096].iter().sum::<f64>();
     assert!(mean(4) > mean(0) * 1.1);
     let single = simulate(&Input { noise_pct: 0.0, matrix: 64, ..Default::default() });
     assert_eq!(single.stats4[23], 0.0);

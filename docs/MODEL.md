@@ -124,6 +124,18 @@ Tissue values at 1.5 T are representative literature numbers
 (Stanisz et al. 2005 and standard relaxometry tables); see
 `mri tissues [B0]`. Real values vary with age, region and sequence.
 
+## 3D head and slices
+
+`brain3` in `src/phantom.rs` describes the head as solids in head axes (x to
+the patient's left, y to the back, z up; 1 unit = 120 mm). Axial, sagittal
+and coronal slices are cuts of that one object, so flow and fibre
+directions are vectors projected on the slice. The cut at z = 0 is the
+composite reference slice of earlier versions.
+
+Each voxel is the complex sum of 3-15 samples through the slice, weighted by
+the RF profile (2D) or a box (3D partitions). Noise scales as 1/thickness, and
+inflow and washout use the same thickness.
+
 ## Scan time and SAR (proxies)
 
 SE/IR fill ETL k-space lines per TR in whole shots (ETL 1 = conventional); DWI assumes
@@ -135,12 +147,15 @@ Fourier and GRAPPA calibration lines count. SAR is a relative proxy
 ## Deliberate simplifications (known biases)
 
 - Hard (instantaneous) RF pulses in the images; the slice profile only
-  enters through crosstalk, and MT only through the CEST lab.
+  enters through crosstalk and as the weighting of the through-slice average, and MT only through the CEST lab.
 - Single fat peak (real fat has several).
 - SENSE and GRAPPA use smooth analytic coils with no coil noise correlation.
 - No eddy currents. White-matter fibre directions are a stylised in-plane
   field; there is no measured tensor acquisition.
-- 2D phantoms (stacks deform them); through-plane flow only; no cardiac/respiratory
+- The 3D head is stylised, not an atlas: smooth solids, a flat tentorium,
+  no optic nerves, sinuses or individual gyri. Knee, grid and abdomen are 2D
+  (stacks deform them). Tissue maps and probes show the middle of the slice.
+- Through-plane flow only; no cardiac/respiratory
   gating, no pulsatility.
 - Relaxation is mono-exponential per tissue (no multi-component T2,
   no exchange); T2* local model is a first-order gradient approximation.
@@ -150,17 +165,17 @@ Fourier and GRAPPA calibration lines count. SAR is a relative proxy
 
 ## Validation anchors
 
-`mri validate` checks 104 anchors and prints what kind of evidence each is:
+`mri validate` checks 107 anchors and prints what kind of evidence each is:
 
-- **analytic** (41): the simulator against a textbook formula or an exact
+- **analytic** (42): the simulator against a textbook formula or an exact
   identity, e.g. Larmor frequency, inversion nulls, FFT and Parseval,
   bSSFP optimum, direct saturation.
-- **independent** (25): against a second numerical method, or recovery of a
+- **independent** (27): against a second numerical method, or recovery of a
   value put into the simulated data. `src/reference.rs` holds matrix-exponential
   time propagation for CEST, an RK4 solution for hyperpolarized 13C and
   a closed form for the CEM43 thermal dose, and isochromats for turbo spin echo.
-- **trend** (21): "A beats B" as an inequality with a stated margin.
-- **regression** (17): a stored earlier result or an input constant. It
+- **trend** (22): "A beats B" as an inequality with a stated margin.
+- **regression** (16): a stored earlier result or an input constant. It
   catches unintended changes; it is not evidence that the physics is right.
 
 Every tolerance is at most 5% of its target, enforced by a test. The independent

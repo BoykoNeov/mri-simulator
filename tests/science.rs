@@ -266,7 +266,11 @@ fn turbo_kspace_matches_echo_by_echo_acquisition() {
     };
     let order = echo_order(n, 0, &t);
     let w: Vec<Vec<f64>> = props.iter().map(|p| row_weights(&order, &t, &response(&t, &inp, p).echoes)).collect();
-    let got = weighted_kspace(&image_at(t.centre), n, &group, &w, |v| v);
+    let centre = image_at(t.centre);
+    let parts: Vec<Vec<C>> = (0..3).map(|g| {
+        (0..n * n).map(|i| if group[i] == g { centre[i] } else { C::default() }).collect()
+    }).collect();
+    let got = weighted_kspace(&parts, n, &w, |v| v);
     for row in 0..n {
         // really acquire this line from the object as it is at that echo
         let k = mri::fft::image_to_kspace(&image_at(order[row]), n);
@@ -290,6 +294,73 @@ fn turbo_limits_fit_the_repetition_time() {
                 partial_fourier: 0.7, dixon: 1.0, matrix: 64, tr_ms: 9000.0, ..Default::default()
             });
             assert!(flatten(&o).iter().all(|v| v.is_finite()), "seq {seq} traj {traj} recon {recon}");
+        }
+    }
+}
+
+#[test]
+fn orthogonal_slices_show_the_same_head() {
+    // three planes cut the same solid: on the line where two of them meet,
+    // the labels must agree. Positions sit on pixel centres.
+    let n = 128usize;
+    let mm = |i: usize| ((i as f64 + 0.5) / n as f64 * 2.0 - 1.0) * MM_PER_UNIT;
+    let map = |plane, pos| simulate(&Input { plane, slice_pos_mm: pos, matrix: n, noise_pct: 0.0, ..Default::default() }).tissue;
+    let flip = |i: usize| n - 1 - i; // z runs up, rows run down
+    let mut tissues = std::collections::HashSet::new();
+    for (ix, iy, iz) in [(40, 70, 64), (90, 85, 50), (64, 30, 100), (75, 95, 38)] {
+        let (ax, sag, cor) = (map(AXIAL, mm(iz)), map(SAGITTAL, mm(ix)), map(CORONAL, mm(iy)));
+        for k in 0..n {
+            assert_eq!(ax[k * n + ix], sag[flip(iz) * n + k], "axial/sagittal at y {k}");
+            assert_eq!(ax[iy * n + k], cor[flip(iz) * n + k], "axial/coronal at x {k}");
+            assert_eq!(sag[flip(k) * n + iy], cor[flip(k) * n + ix], "sagittal/coronal at z {k}");
+            tissues.insert(ax[k * n + ix] as u8);
+        }
+    }
+    assert!(tissues.len() >= 6, "lines crossed too few tissues: {tissues:?}");
+}
+
+#[test]
+fn slice_position_and_thickness_are_in_millimetres() {
+    // infarct volume from a stack of 2 mm slices, against its ellipsoid
+    let n = 128;
+    let pixel_mm = 240.0 / n as f64;
+    let pixels: usize = (-10..=10).map(|k| {
+        let o = simulate(&Input { slice_pos_mm: 2.0 * k as f64, matrix: n, ..Default::default() });
+        o.tissue.iter().filter(|&&t| t == T_INFARCT as f64).count()
+    }).sum();
+    let measured = pixels as f64 * pixel_mm * pixel_mm * 2.0;
+    let r = INFARCT_RADII.map(|r| r * MM_PER_UNIT);
+    let truth = 4.0 / 3.0 * std::f64::consts::PI * r[0] * r[1] * r[2];
+    assert!((measured / truth - 1.0).abs() < 0.03, "{measured} vs {truth} mm3");
+}
+
+#[test]
+fn fibres_through_the_slice_diffuse_like_fibres_across_the_gradient() {
+    let p = tissue_props(T_WM as usize, 1.5, 0.0, 0.0);
+    let inp = Input { seq: SEQ_DWI, tr_ms: 5000.0, te_ms: 80.0, dti_angle: 20.0, ..Default::default() };
+    let s = |angle, in_plane| sequence_signal_fa(&inp, &p, 0.0, 0.0, 0.75, angle, in_plane).0;
+    assert!((s(20.0, 0.0) - s(110.0, 1.0)).abs() < 1e-12);
+    // brute force: rotate the tensor in 3D
+    let (l1, lp) = advanced::tensor_eigenvalues(p.adc, 0.75);
+    let (tilt, a) = (0.6f64, 50f64.to_radians());
+    let g = 20f64.to_radians();
+    let dot = tilt.cos() * (a.cos() * g.cos() + a.sin() * g.sin());
+    let b0 = sequence_signal_fa(&Input { bvalue: 0.0, ..inp }, &p, 0.0, 0.0, 0.75, 0.0, 1.0).0;
+    let want = b0 * (-(lp + (l1 - lp) * dot * dot)).exp();
+    assert!((s(50.0, tilt.cos()) - want).abs() < 1e-12);
+}
+
+#[test]
+fn every_plane_and_position_runs() {
+    for plane in 0..3 {
+        for pos in [-120.0, -60.0, 0.0, 45.0, 120.0] {
+            for (seq, etl, dixon) in [(SEQ_SE, 12.0, 1.0), (SEQ_GRE, 1.0, 0.0), (SEQ_DWI, 1.0, 0.0), (SEQ_PC, 1.0, 0.0)] {
+                let o = simulate(&Input {
+                    plane, slice_pos_mm: pos, slice_mm: 20.0, seq, etl, dixon, tr_ms: 3000.0, matrix: 64,
+                    slices: 3.0, tracts: 1.0, fmri: 1.0, qsm: 1.0, fus: 1.0, metal: 0.5, ..Default::default()
+                });
+                assert!(flatten(&o).iter().all(|v| v.is_finite()), "plane {plane} pos {pos} seq {seq}");
+            }
         }
     }
 }

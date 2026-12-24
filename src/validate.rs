@@ -266,6 +266,20 @@ fn fourier(a: &mut Anchors) {
     a.analytic("Gibbs overshoot at step edge", peak - 1.0, 0.0895, 0.002);
 }
 
+/// Signal of the small enhancing nodule minus the white matter around it.
+fn nodule_contrast(slice_mm: f64) -> f64 {
+    let n = 256;
+    let out = simulate(&Input {
+        tr_ms: 500.0, te_ms: 12.0, gd: 1.0, noise_pct: 0.0, matrix: n, slice_mm,
+        slice_pos_mm: phantom::NODULE[2] * phantom::MM_PER_UNIT, ..Default::default()
+    });
+    let pixel = |v: f64| ((v + 1.0) / 2.0 * n as f64) as usize;
+    let (cx, cy) = (pixel(phantom::NODULE[0]), pixel(phantom::NODULE[1]));
+    let at = |dx: i64, dy: i64| out.image[(cy as i64 + dy) as usize * n + (cx as i64 + dx) as usize];
+    let far = [(9, 0), (-9, 0), (0, 9), (0, -9)].iter().map(|&(x, y)| at(x, y)).sum::<f64>() / 4.0;
+    at(0, 0) - far
+}
+
 fn reconstruction(a: &mut Anchors) {
     a.analytic("EPI ghost ratio phi=0.22", advanced::epi_ghost_ratio(0.22), 0.11f64.tan(), 1e-9);
     let water = [C::new(0.6, 0.1), C::new(0.2, -0.05)];
@@ -295,7 +309,7 @@ fn reconstruction(a: &mut Anchors) {
     a.regression("CS R=4 alias metric", cs, 0.2563, 0.005);
     a.at_most("CS / zero-fill alias, R=4", cs / zf4, 0.6);
     let pnp = alias(Input { undersample: 4.0, recon: 4, ..base });
-    a.regression("PnP R=4 alias metric", pnp, 0.1920, 0.005);
+    a.regression("PnP R=4 alias metric", pnp, 0.1856, 0.005);
     a.at_most("PnP / zero-fill alias, R=4", pnp / zf4, 0.5);
 
     let radial = simulate(&Input { traj: 1, ..base });
@@ -325,8 +339,22 @@ fn reconstruction(a: &mut Anchors) {
 
     let vol = simulate(&Input { slices: 9.0, ..base });
     a.analytic("Volume slice count", vol.stats4[23], 9.0, 1e-9);
-    let mean = |k: usize| vol.volume[k * 4096..(k + 1) * 4096].iter().sum::<f64>() / 4096.0;
-    a.regression("Volume pole/center mean signal", mean(0) / mean(4), 0.6429, 0.005);
+    // the end slice of the stack against a single scan at its position
+    let single = simulate(&Input { slice_pos_mm: -24.0, ..base });
+    let expected: Vec<f64> = single.image.iter().map(|v| v * vol.stats2[8]).collect(); // crosstalk
+    a.independent("Volume end slice / single scan there", rel_rmse(&vol.volume[..4096], &expected), 0.0, 1e-9);
+    a.at_least("Volume end slice differs from centre", rel_rmse(&vol.volume[..4096], &vol.volume[4 * 4096..5 * 4096]), 0.3);
+    let snr = |slice_mm| simulate(&Input { noise_pct: 1.0, slice_mm, ..base }).header[7];
+    a.analytic("SNR, 10 mm / 5 mm slice", snr(10.0) / snr(5.0), 2.0, 1e-9);
+    let w = |u: f64| advanced::slice_weight(u);
+    let (mut inside, mut all) = (0.0, 0.0);
+    for i in 0..15_000 {
+        let u = (i as f64 + 0.5) / 10_000.0 - 0.75;
+        all += w(u);
+        if (u * 20.0).abs() < phantom::NODULE_RADIUS * phantom::MM_PER_UNIT { inside += w(u) }
+    }
+    // the 6 mm nodule fills only part of a 20 mm slice
+    a.independent("Nodule contrast, 20 mm / 1 mm slice", nodule_contrast(20.0) / nodule_contrast(1.0), inside / all, 0.015);
 }
 
 fn diffusion_and_mapping(a: &mut Anchors) {
