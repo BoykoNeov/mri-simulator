@@ -1,4 +1,4 @@
-# MRI Simulator v0.12.0
+# MRI Simulator v0.13.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows
@@ -47,7 +47,7 @@ Educational simulator — not for diagnosis.
   in bSSFP, flow void vs inflow enhancement, velocity wrap in PC.
 - Field strength 0.55/1.5/3/7 T: T1 lengthening, SNR, chemical shift
   and susceptibility scaling, SAR proxy.
-- A 3D head: axial, sagittal and coronal slices at any position, 1-20 mm
+- A 3D head and a 3D knee: axial, sagittal and coronal slices at any position, 1-20 mm
   thick, planned by clicking in two reference views. Thick slices average
   through their depth (partial volume) and hide a small lesion.
 - Four phantoms: brain (tumor + acute infarct), knee, resolution grid,

@@ -97,15 +97,21 @@ fn vox(tissue: u8, x: f64, y: f64) -> Voxel {
 pub const AXIAL: usize = 0;
 pub const SAGITTAL: usize = 1;
 pub const CORONAL: usize = 2;
-/// Millimetres per phantom unit: the head is described in units of half the
-/// 240 mm reference field of view.
+/// Millimetres per phantom unit: the phantoms are described in units of half
+/// the 240 mm reference field of view.
 pub const MM_PER_UNIT: f64 = 120.0;
 
-/// Head coordinates of image point (u, v) on a slice at offset `w`, all in
-/// phantom units. Head axes: x toward the patient's left, y toward the back,
+/// Brain and knee are solids that can be cut in any plane; the resolution
+/// grid and the abdomen are single pictures.
+pub fn is_solid(kind: usize) -> bool {
+    kind < 2
+}
+
+/// Body coordinates of image point (u, v) on a slice at offset `w`, all in
+/// phantom units. Body axes: x toward the patient's left, y toward the back,
 /// z toward the top. Images follow the radiological convention: axial seen
 /// from the feet, coronal from the front, sagittal with the face to the left.
-pub fn slice_to_head(plane: usize, u: f64, v: f64, w: f64) -> [f64; 3] {
+pub fn slice_to_body(plane: usize, u: f64, v: f64, w: f64) -> [f64; 3] {
     match plane {
         SAGITTAL => [w, u, -v],
         CORONAL => [u, w, -v],
@@ -113,11 +119,11 @@ pub fn slice_to_head(plane: usize, u: f64, v: f64, w: f64) -> [f64; 3] {
     }
 }
 
-/// Brain voxel as seen by a slice: `flow_cm_s` is the velocity through the
+/// Voxel of a solid phantom as seen by a slice: `flow_cm_s` is the velocity through the
 /// slice and the fibre direction is projected on it.
-pub fn brain_on_slice(plane: usize, u: f64, v: f64, w: f64) -> Voxel {
-    let [x, y, z] = slice_to_head(plane, u, v, w);
-    let (mut vox, flow, tilt) = brain3(x, y, z);
+pub fn solid_on_slice(kind: usize, plane: usize, u: f64, v: f64, w: f64) -> Voxel {
+    let [x, y, z] = slice_to_body(plane, u, v, w);
+    let (mut vox, flow, tilt) = if kind == 1 { knee3(x, y, z) } else { brain3(x, y, z) };
     vox.flow_cm_s = flow[match plane { SAGITTAL => 0, CORONAL => 1, _ => 2 }];
     if vox.tissue == T_WM && (plane != AXIAL || tilt != 0.0) {
         let a = vox.fiber_angle_deg.to_radians();
@@ -138,10 +144,10 @@ pub fn brain_on_slice(plane: usize, u: f64, v: f64, w: f64) -> Voxel {
     vox
 }
 
-/// Through-plane variant for the 2D phantoms (knee, grid, abdomen): the
+/// Through-plane variant for the 2D phantoms (grid, abdomen): the
 /// picture shrinks toward the ends of the stack and drifts slightly.
 /// z in [-1, 1] across the slice stack; z = 0 is the reference slice.
-/// The brain is a real 3D object instead, see `brain3`.
+/// Brain and knee are real 3D objects instead, see `brain3` and `knee3`.
 pub fn phantom_at_z(kind: usize, x: f64, y: f64, z: f64) -> Voxel {
     if z == 0.0 {
         return phantom_at(kind, x, y);
@@ -152,10 +158,10 @@ pub fn phantom_at_z(kind: usize, x: f64, y: f64, z: f64) -> Voxel {
 
 pub fn phantom_at(kind: usize, x: f64, y: f64) -> Voxel {
     match kind {
-        1 => knee(x, y),
+        1 => solid_on_slice(1, SAGITTAL, x, y, 0.0),
         2 => resolution(x, y),
         3 => abdomen(x, y),
-        _ => brain_on_slice(AXIAL, x, y, 0.0),
+        _ => solid_on_slice(0, AXIAL, x, y, 0.0),
     }
 }
 
@@ -387,81 +393,152 @@ pub const INFARCT_RADII: [f64; 3] = [0.095, 0.095, 0.14];
 pub const NODULE: [f64; 3] = [-0.25, 0.25, 0.30];
 pub const NODULE_RADIUS: f64 = 0.025;
 
+/// Distance from `p` to the segment `a`-`b`.
+fn segment(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let d: [f64; 3] = std::array::from_fn(|i| b[i] - a[i]);
+    let along: f64 = (0..3).map(|i| (p[i] - a[i]) * d[i]).sum::<f64>() / d.iter().map(|v| v * v).sum::<f64>();
+    let t = along.clamp(0.0, 1.0);
+    (0..3).map(|i| (p[i] - a[i] - t * d[i]).powi(2)).sum::<f64>().sqrt()
+}
 
-fn knee(x: f64, y: f64) -> Voxel {
-    // Sagittal knee: femur top, tibia bottom, patella front (left, x<0).
-    let mut df = 0.15 * x - 0.10 * y;
-    df -= 0.8 * (-((x + 0.75).powi(2) + (y - 0.1).powi(2)) / 0.02).exp();
-    let q = ell(x, y, 0.02, 0.0, 0.86, 0.95);
+/// Marrow-edema lesion of the knee: a sphere in the medial condyle.
+pub const KNEE_EDEMA: [f64; 3] = [0.0, -0.12, 0.42];
+pub const KNEE_EDEMA_RADIUS: f64 = 0.14;
+
+/// A left knee in three dimensions, in the same body axes as the head: x to
+/// the patient's left (lateral), y to the back, z up. Returns voxel, flow
+/// velocity (cm/s) and fibre tilt (always 0).
+///
+/// Stylised, and drawn about 1.7 times life size to fill the 240 mm field.
+/// x = 0 is the reference sagittal slice, at the inner wall of the medial
+/// condyle, where the PCL attaches; the joint's midline lies lateral to it.
+fn knee3(x: f64, y: f64, z: f64) -> (Voxel, [f64; 3], f64) {
+    const MID: f64 = 0.13; // joint midline
+    const MEDIAL: f64 = -0.21; // centres of the two compartments
+    const LATERAL: f64 = 0.47;
+    // picture coordinates of the reference slice
+    let (u, v) = (y, -z);
+    let vox = |tissue: u8| vox(tissue, u + 0.6 * x, v + 0.4 * x);
+    let dx = (x - MID).abs();
+    // sideways closing of a solid: 0 within `core` of the midline, 1 where it
+    // ends. Every core reaches past x = 0, so the reference slice is exact.
+    let side = |core: f64, width: f64| ((dx - core).max(0.0) / width).powf(1.5);
+    let solid = |cx: f64, cy: f64, rx: f64, ry: f64, s: f64| ell(u, v, cx, cy, rx, ry).hypot(s);
+
+    let mut df = 0.15 * u - 0.10 * v + 0.05 * x;
+    df -= 0.8 * (-((u + 0.75).powi(2) + (v - 0.1).powi(2) + x * x) / 0.02).exp();
+    let still = [0.0; 3];
+    let q = solid(0.02, 0.0, 0.86, 0.95, side(0.14, 0.60));
     if q > 1.0 {
-        let mut v = vox(T_AIR, x, y);
-        v.pd_scale = 0.0;
-        v.df_ppm = df;
-        return v;
+        let mut air = vox(T_AIR);
+        air.pd_scale = 0.0;
+        air.df_ppm = df;
+        return (air, still, 0.0);
     }
-    let mut v = if q > 0.94 {
-        vox(T_FAT, x, y) // subcutaneous fat
-    } else if x > 0.42 {
-        vox(T_MUSCLE, x, y) // posterior calf / hamstring muscle
-    } else {
-        vox(T_FAT, x, y) // fat pad / marrow default
+    let marrow = || {
+        let mut m = vox(T_FAT);
+        m.fat_frac = 0.85;
+        m
     };
-    // femur: cortical shell + fatty marrow, rounded condyle
-    let femur = ell(x, y, 0.05, -0.52, 0.52, 0.46);
+    // muscle at the back, and the vasti and shin muscles beside the bones
+    let beside = dx > 0.24 && u > -0.42 && (v < -0.45 || v > 0.50);
+    let mut out = vox(if q <= 0.94 && (u > 0.42 || beside) { T_MUSCLE } else { T_FAT });
+
+    // femur: cortical shell + fatty marrow; two condyles, narrowing to a shaft
+    let femur_side = side(0.20, 0.39 - 0.27 * ramp(z, 0.40, 0.80));
+    let femur = solid(0.05, -0.52, 0.52, 0.46, femur_side);
+    let notch = x > 0.03 && x < 0.23 && u > -0.18 && v > -0.42 + 0.9 * (x - MID).abs();
     if femur < 1.0 {
-        v = if femur > 0.90 { vox(T_BONE, x, y) } else { vox(T_FAT, x, y) };
-        v.fat_frac = if femur > 0.90 { 0.0 } else { 0.85 };
+        out = if femur > 0.90 { vox(T_BONE) } else { marrow() };
     }
-    // tibia plateau
-    if y > 0.30 && x > -0.55 && x < 0.55 {
-        let shell = y > 0.86 || x < -0.48 || x > 0.48;
-        v = if shell { vox(T_BONE, x, y) } else { vox(T_FAT, x, y) };
-        if !shell {
-            v.fat_frac = 0.85;
+    // tibia: a wide plateau tapering to the shaft, with the spine between the
+    // compartments; the fibula beside it
+    let tibia_side = side(0.20, 0.36 - 0.24 * ramp(v, 0.38, 0.70));
+    if v > 0.30 && tibia_side < 1.0 {
+        let depth = 0.55 * (1.0 - tibia_side * tibia_side).sqrt();
+        if u.abs() < depth {
+            let shell = v > 0.86 || u.abs() > depth - 0.07 || tibia_side > 0.85;
+            out = if shell { vox(T_BONE) } else { marrow() };
         }
     }
-    // articular cartilage: thin bright-ish layers facing the joint space
-    if ell(x, y, 0.05, -0.52, 0.55, 0.49) < 1.0 && femur >= 1.0 && y < 0.05 {
-        v = vox(T_CARTILAGE, x, y);
+    let fibula = circ(x, u, 0.56, 0.36, 0.095);
+    if v > 0.42 && q < 0.90 && fibula < 1.0 {
+        out = if fibula > 0.72 || v < 0.45 { vox(T_BONE) } else { marrow() };
     }
-    if (0.24..0.30).contains(&y) && (-0.45..0.45).contains(&x) {
-        v = vox(T_CARTILAGE, x, y);
+    // articular cartilage: thin bright-ish layers facing the joint space
+    if solid(0.05, -0.52, 0.55, 0.49, 0.95 * femur_side) < 1.0 && femur >= 1.0 && v < 0.05 {
+        out = vox(T_CARTILAGE);
+    }
+    if (0.24..0.30).contains(&v) && u.abs() < 0.45 * (1.0 - tibia_side.min(1.0).powi(2)).sqrt() {
+        out = vox(T_CARTILAGE);
+    }
+    // the notch between the condyles holds fat and the cruciate ligaments
+    if notch && v < 0.0 && (femur < 1.0 || out.tissue == T_CARTILAGE) {
+        out = vox(T_FAT);
     }
     // joint fluid
-    if ell(x, y, -0.05, 0.10, 0.42, 0.13) < 1.0 {
-        v = vox(T_CSF, x, y);
+    if solid(-0.05, 0.10, 0.42, 0.13, side(0.20, 0.40)) < 1.0 {
+        out = vox(T_CSF);
     }
-    // meniscus: dark wedge posteriorly
-    if ell(x, y, 0.34, 0.16, 0.16, 0.09) < 1.0 {
-        v = vox(T_BONE, x, y);
+    // menisci: a dark C on each plateau, open toward the midline. The
+    // posterior horn is the wedge seen on the reference slice.
+    for centre in [MEDIAL, LATERAL] {
+        let outward = (x - centre) * (centre - MID).signum();
+        let bend = 0.33 * (outward.max(0.0) / 0.27).powi(3);
+        if (-0.21..0.27).contains(&outward)
+            && (ell(u, v, 0.34 - bend, 0.16, 0.16, 0.09) < 1.0 
+                // the front horn stops just short of the reference slice
+                || outward > -0.19 && ell(u, v, -0.32 + bend, 0.17, 0.10, 0.07) < 1.0)
+        {
+            out = vox(T_BONE);
+        }
     }
-    // ACL: dark diagonal band
-    let acl_d = ((x + 0.05) * 0.83 - (y - 0.05) * 0.55).abs();
-    if acl_d < 0.035 && (-0.25..0.30).contains(&x) && (-0.15..0.28).contains(&y) {
-        v = vox(T_BONE, x, y);
+    // tibial spine between the compartments
+    if x > 0.04 && ell(x, u, MID, 0.02, 0.09, 0.16) < 1.0 && v > 0.19 && v <= 0.30 {
+        out = if v < 0.21 { vox(T_BONE) } else { marrow() };
+    }
+    // PCL: from the medial condyle at the front of the notch down and back
+    let pcl = ((u + 0.05) * 0.83 - (v - 0.05) * 0.55).abs();
+    if pcl < 0.035 && (-0.25..0.30).contains(&u) && (-0.15..0.28).contains(&v) && (-0.03..0.07).contains(&x) {
+        out = vox(T_BONE);
+    }
+    // ACL: from the lateral condyle at the back down and forward
+    if segment([x, y, z], [0.22, 0.20, 0.24], [0.13, -0.20, -0.27]) < 0.038 {
+        out = vox(T_BONE);
+    }
+    // collateral ligaments: medial to the tibia, lateral to the fibula
+    if segment([x, y, z], [-0.475, 0.0, 0.25], [-0.44, -0.05, -0.50]) < 0.020
+        || segment([x, y, z], [0.735, 0.08, 0.25], [0.64, 0.34, -0.45]) < 0.020
+    {
+        out = vox(T_BONE);
     }
     // patella + quadriceps tendon
-    if ell(x, y, -0.62, -0.28, 0.13, 0.24) < 1.0 {
-        let q2 = ell(x, y, -0.62, -0.28, 0.13, 0.24);
-        v = if q2 > 0.82 { vox(T_BONE, x, y) } else { vox(T_FAT, x, y) };
+    let patella = solid(-0.62, -0.28, 0.13, 0.24, side(0.14, 0.22));
+    if patella < 1.0 {
+        // spongy bone drawn as pure fat, as on the reference slice
+        out = vox(if patella > 0.82 { T_BONE } else { T_FAT });
     }
-    if (-0.72..-0.58).contains(&x) && (-0.85..-0.45).contains(&y) {
-        v = vox(T_BONE, x, y); // tendon, near-zero T2
+    if (-0.72..-0.58).contains(&u) && (-0.85..-0.45).contains(&v) && dx < 0.20 {
+        out = vox(T_BONE); // tendon, near-zero T2
     }
-    // popliteal vessels
-    if circ(x, y, 0.62, 0.05, 0.045) < 1.0 {
-        v = vox(T_BLOOD, x, y);
-        v.flow_cm_s = 45.0;
-        v.enhance = 0.65;
+    // popliteal artery running down the back, and a side branch toward the
+    // medial side that crosses the reference slice
+    let trunk = circ(x, u, 0.16, 0.62, 0.050) < 1.0 && q < 0.92;
+    let branch = (-0.32..0.16).contains(&x) && circ(u, v, 0.62, 0.05, 0.045) < 1.0;
+    let mut flow = still;
+    if trunk || branch {
+        out = vox(T_BLOOD);
+        out.enhance = 0.65;
+        flow = if trunk { [0.0, 0.0, -45.0] } else { [45.0, 0.0, 0.0] };
     }
     // bone-marrow edema lesion in femur (fat-sat / STIR teaching)
-    if circ(x, y, -0.12, -0.42, 0.14) < 1.0 {
-        v = vox(T_LESION, x, y);
-        v.fat_frac = 0.25;
-        v.enhance = 0.5;
+    if ell3([x, y, z], KNEE_EDEMA, [KNEE_EDEMA_RADIUS; 3]) < 1.0 {
+        out = vox(T_LESION);
+        out.fat_frac = 0.25;
+        out.enhance = 0.5;
     }
-    v.df_ppm = df;
-    v
+    out.df_ppm = df;
+    (out, flow, 0.0)
 }
 
 fn resolution(x: f64, y: f64) -> Voxel {

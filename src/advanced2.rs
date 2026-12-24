@@ -606,7 +606,7 @@ pub fn fmri(
             // visual cortex: posterior (y>0.35), near midline
             let px = ix as f64 / n as f64 * 2.0 - 1.0;
             let py = iy as f64 / n as f64 * 2.0 - 1.0;
-            let [hx, hy, hz] = crate::head_point(inp, px, py);
+            let [hx, hy, hz] = crate::reference_point(inp, px, py);
             let act = (-(hx / 0.45).powi(2) - ((hy - 0.80) / 0.30).powi(2) - (hz / 0.30).powi(2)).exp();
             let mut noise = rng.gaussian() * noise_sd;
             let (mut mean, mut dot, mut sq) = (0.0, 0.0, 0.0);

@@ -86,7 +86,7 @@ fn handle(mut stream: std::net::TcpStream) {
             etl: g("etl", d.etl),
             esp_ms: g("esp", d.esp_ms),
             refoc_deg: g("refoc", d.refoc_deg),
-            plane: g("plane", 0.0) as usize,
+            plane: g("plane", if g("phantom", 0.0) == 1.0 { 1.0 } else { 0.0 }) as usize,
             slice_pos_mm: g("pos", d.slice_pos_mm),
             slice_mm: g("thk", d.slice_mm),
             slice_z: 0.0,

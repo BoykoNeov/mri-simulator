@@ -113,8 +113,9 @@ end of the train, from which the steady state follows.
 
 Procedural axial brain (scalp fat, skull, cortex ribbon with gyri,
 ventricles, deep nuclei, rim-enhancing tumor with edema, acute infarct,
-carotid/MCA/basilar/sinus vessels, frontal sinus), sagittal knee
-(femur/tibia marrow, cartilage, meniscus, ACL, patella, marrow edema),
+carotid/MCA/basilar/sinus vessels, frontal sinus), left knee
+(femur/tibia marrow, cartilage, menisci, cruciate and collateral ligaments,
+patella, fibula, popliteal artery, marrow edema),
 ACR-style resolution grid (bar groups, point sources, low-contrast
 disks), axial abdomen (liver + lesion, spleen, kidneys, aorta/IVC,
 vertebra, bowel gas). Each voxel carries tissue class, B0 offset, flow
@@ -124,13 +125,18 @@ Tissue values at 1.5 T are representative literature numbers
 (Stanisz et al. 2005 and standard relaxometry tables); see
 `mri tissues [B0]`. Real values vary with age, region and sequence.
 
-## 3D head and slices
+## 3D head, 3D knee and slices
 
 `brain3` in `src/phantom.rs` describes the head as solids in head axes (x to
 the patient's left, y to the back, z up; 1 unit = 120 mm). Axial, sagittal
 and coronal slices are cuts of that one object, so flow and fibre
 directions are vectors projected on the slice. The cut at z = 0 is the
 composite reference slice of earlier versions.
+
+`knee3` does the same for a left knee; its reference slice is the sagittal
+one at x = 0, on the inner wall of the medial condyle. The joint midline is
+16 mm lateral to it. The knee is drawn about 1.7 times life size to fill the
+field of view, so distances and partial volume are not those of a real knee.
 
 Each voxel is the complex sum of 3-15 samples through the slice, weighted by
 the RF profile (2D) or a box (3D partitions). Noise scales as 1/thickness, and
@@ -153,7 +159,8 @@ Fourier and GRAPPA calibration lines count. SAR is a relative proxy
 - No eddy currents. White-matter fibre directions are a stylised in-plane
   field; there is no measured tensor acquisition.
 - The 3D head is stylised, not an atlas: smooth solids, a flat tentorium,
-  no optic nerves, sinuses or individual gyri. Knee, grid and abdomen are 2D
+  no optic nerves, sinuses or individual gyri. The knee has
+  no patellar tendon, a straight artery and a tapered tibia. Grid and abdomen are 2D
   (stacks deform them). Tissue maps and probes show the middle of the slice.
 - Through-plane flow only; no cardiac/respiratory
   gating, no pulsatility.

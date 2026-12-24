@@ -593,7 +593,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
       soft edges and side lobes, so neighbouring slices partially saturate each other — <b>crosstalk</b>.
       A gap and interleaved slice order are the classic fixes. A 3D slab excites the whole volume every TR and
       encodes partitions with a second phase-encode gradient: SNR grows as √N<sub>z</sub>, scan time as N<sub>z</sub>.
-      In the stack viewer above, each slice is a full simulation at 64 matrix. The brain is a 3D object, so
+      In the stack viewer above, each slice is a full simulation at 64 matrix. Brain and knee are 3D objects, so
       each one cuts different anatomy; the other phantoms are one picture that shrinks toward the ends. In 2D
       mode the crosstalk factor scales every slice.</p>
   </section>
@@ -701,6 +701,7 @@ const PRESETS = [
   ["SENSE R=3",       {seq:0,tr:4000,te:95,flip:90,r:3,recon:1}],
   ["Sagittal T1",      {seq:0,tr:500,te:12,flip:90,etl:3,esp:12,plane:1,pos:4,phantom:0}],
   ["Thick-slice averaging",{seq:0,tr:500,te:12,flip:90,etl:3,esp:12,gd:1,fatsat:1,pos:36,thk:20,phantom:0}],
+  ["Knee coronal, fat-sat",{seq:0,tr:3500,te:32,flip:90,etl:7,esp:10,fatsat:1,plane:2,pos:-6,phantom:1}],
   ["DTI direction",    {seq:3,tr:5000,te:80,flip:90,b:1000,fatsat:1,dti:45}],
   ["GRAPPA R=3",       {seq:0,tr:4000,te:95,flip:90,r:3,recon:2}],
   ["Compressed sensing R=4",{seq:0,tr:4000,te:95,flip:90,r:4,recon:3}],
@@ -726,7 +727,7 @@ const PRESET_CATS=[
   ["Sequences & contrast",["T1 SE","T2 SE","Conventional T2 SE","FLAIR","STIR","GRE T2*","DWI b=1000","bSSFP",
     "Phase contrast","Post-gadolinium"]],
   ["Acquisition & reconstruction",["Radial (motion-robust)","SENSE R=3","GRAPPA R=3",
-    "Compressed sensing R=4","Plug-and-play R=4","3D slab","Sagittal T1"]],
+    "Compressed sensing R=4","Plug-and-play R=4","3D slab","Sagittal T1","Knee coronal, fat-sat"]],
   ["Diffusion & tracts",["DTI direction","Tractography","Crossing fibres"]],
   ["Quantitative & functional",["MR fingerprinting","MRS tumor spectrum","DCE perfusion",
     "fMRI BOLD","QSM iron map","CEST amide"]],
@@ -751,6 +752,7 @@ const PRESET_TIPS={
  "Compressed sensing R=4":"Random variable-density sampling makes aliasing noise-like; iterative wavelet thresholding (FISTA) removes it. Watch fine texture.",
  "Plug-and-play R=4":"Alternate exact data consistency with a denoiser prior — skeleton of learned recon. Watch whether the lesion survives.",
  "Sagittal T1":"The same head cut front to back, just beside the midline: brainstem, cerebellum, spinal cord and airway. Move Slice position to step sideways.",
+ "Knee coronal, fat-sat":"A left knee from the front, fat suppressed: both menisci, the notch, cartilage, and the bright marrow edema in the medial condyle. Switch to sagittal and move to L 20 mm for the ACL.",
  "Thick-slice averaging":"A 6 mm enhancing nodule sits in this slice, but 20 mm of thickness averages it with the brain above and below. Lower Slice thickness to 3 mm and it appears.",
  "3D slab":"Excite a whole slab and phase-encode partitions: SNR grows as sqrt(Nz), scan time as Nz. See the slice panel.",
  "DTI direction":"Diffusion tensor: signal depends on gradient direction vs fibre orientation. Rotate the DTI angle slider; check FA/ADC maps.",
@@ -790,7 +792,7 @@ function applyPreset(name, overOverride){
   const entry=PRESETS.find(([n])=>n===name);
   const over=overOverride||(entry?entry[1]:{});
   const phantom=over.phantom!==undefined?over.phantom:P.phantom, probe=over.probe!==undefined?over.probe:P.probe;
-  P=Object.assign({},BASE,over,{phantom:phantom,probe:probe});
+  P=Object.assign({},BASE,{plane:homePlane(phantom)},over,{phantom:phantom,probe:probe});
   document.querySelectorAll(".presetgroup button").forEach(b=>b.classList.remove("active"));
   if(name&&presetBtns[name]) { presetBtns[name].classList.add("active"); showPresetCat(presetCatOf[name]); }
   stopAcquire(); stopCardiacPlay();
@@ -862,7 +864,7 @@ const SLIDER_TIPS={
  b:"Diffusion weighting strength (DWI only). b=0 is T2-like; b=1000 s/mm2 crushes free water, restricted infarct stays bright; higher b, more diffusion contrast, less SNR.",
  dti:"Direction of the diffusion gradient (DWI only). Signal drops most when the gradient aligns with fibres — rotate it and watch white matter change; the FA map summarises anisotropy.",
  venc:"Velocity encoding (phase contrast only): the velocity that maps to 180 degrees of phase. Set just above peak flow — too low wraps, too high wastes sensitivity.",
- pos:"Where the slice cuts the head, measured from its centre: toward the top (axial), the left (sagittal) or the back (coronal). You can also click or drag in the two planning views.",
+ pos:"Where the slice cuts the anatomy, measured from its centre: toward the top (axial), the left (sagittal) or the back (coronal). You can also click or drag in the two planning views.",
  thk:"Slice thickness. Every voxel averages the tissue through it, so thick slices hide small structures and blur slanted edges (partial volume), but SNR grows in proportion.",
  fov:"Field of view. Smaller FOV = smaller voxels (finer detail, less SNR); anatomy outside the FOV wraps around (aliasing).",
  bw:"Receiver bandwidth per pixel. Higher bandwidth shrinks chemical-shift displacement and distortion but admits more noise (SNR falls as sqrt).",
@@ -882,7 +884,7 @@ const SELECT_TIPS={
  b0Sel:"Main field strength. Higher B0: more SNR and chemical shift, longer T1, more SAR and susceptibility artifact. 0.55 T is the portable-scanner regime — see the low-field panel.",
  matrixSel:"Image matrix (pixels across the FOV). Bigger matrix = finer voxels, less SNR per voxel, longer scan. 256 radial is the slowest mode here.",
  phantomSel:"The simulated anatomy: brain (tumor + infarct), knee, resolution grid (bars/points for sharpness), abdomen. Presets keep your phantom.",
- planeSel:"Orientation of the slice through the 3D head. Knee, grid and abdomen are single pictures without a third dimension.",
+ planeSel:"Orientation of the slice through the 3D brain or knee. Grid and abdomen are single pictures without a third dimension.",
  trajSel:"How k-space is traversed: Cartesian lines, radial spokes, or spiral interleaves. Non-Cartesian oversamples the centre — motion-robust, streaky when undersampled.",
  reconSel:"How undersampled Cartesian data is reconstructed (needs R>1): zero-fill fold-over, SENSE unfold, GRAPPA kernel fill, compressed sensing, or plug-and-play denoiser prior.",
 };
@@ -983,14 +985,14 @@ function buildControls(){
     [[64,"64 × 64 — fast, coarse"],[128,"128 × 128"],[256,"256 × 256 — fine detail"]],
     v=>{P.matrix=+v;clearPresetActive();schedule(0);});
   phantomSel=makeSelect("Phantom","phantomSel",PHANTOMS.map((n,i)=>[i,n]),
-    v=>{P.phantom=+v;if(P.phantom){P.plane=0;P.pos=0;}clearPresetActive();syncControls();schedule(0);});
+    v=>{P.phantom=+v;P.plane=homePlane(P.phantom);P.pos=0;clearPresetActive();syncControls();schedule(0);});
   planeSel=makeSelect("Slice plane","planeSel",PLANES.map((n,i)=>[i,n]),
     v=>{P.plane=+v;P.pos=0;clearPresetActive();syncControls();schedule(0);});
   const scout=document.createElement("canvas"); scout.id="scoutCanvas"; scout.style.touchAction="none";
-  scout.dataset.tip="Slice planning: the other two planes through the head centre, with the current slices drawn to scale. Click or drag to move the slice.";
+  scout.dataset.tip="Slice planning: the other two planes through the centre, with the current slices drawn to scale. Click or drag to move the slice.";
   scout.setAttribute("aria-label","Slice planning views");
   addGroup("Slice",[planeSel.row].concat(SLIDERS.slice.map(makeSlider),[scout]),true,
-    "Which cut through the 3D head is imaged, and how thick it is.");
+    "Which cut through the 3D anatomy is imaged, and how thick it is.");
   bindScout(scout);
   addGroup("Scanner & phantom",
     [b0Sel.row,matrixSel.row,phantomSel.row].concat(SLIDERS.scanner.map(makeSlider)),true,
@@ -1072,6 +1074,8 @@ function turbo(){
   return s&&trainOk()&&s[11]>1?{etl:s[11],te:s[12],centre:s[13],blur:s[14],esp:s[15]}:null;
 }
 const effTE=()=>{ const t=turbo(); return t?t.te:P.te; };
+/* brain and knee are 3D objects; the knee's reference slice is sagittal */
+const isSolid=()=>P.phantom<2, homePlane=phantom=>phantom===1?1:0;
 const PLANES=["Axial","Sagittal","Coronal"];
 /* slice position with the anatomical direction it moves toward */
 const posLabel=mm=>Math.abs(mm)<0.05?"centre":[["I","S"],["R","L"],["A","P"]][P.plane][mm>0?1:0]+" "+fmt(Math.abs(mm),1)+" mm";
@@ -1082,7 +1086,7 @@ const SCOUT_AXES=[[[1,true,-1],[2,true,-1]],[[0,false,1],[2,false,1]],[[0,true,1
 const SCOUT_N=96;
 function drawScout(){
   const canvas=$("scoutCanvas"); if(!canvas||!D) return;
-  const show=P.phantom===0; canvas.style.display=show?"":"none"; if(!show) return;
+  const show=isSolid(); canvas.style.display=show?"":"none"; if(!show) return;
   const S=150, gap=8, W=2*S+gap, ctx=ctx2d(canvas,W,S+16);
   ctx.fillStyle="#02060c"; ctx.fillRect(0,0,W,S+16);
   const shade=[0,175,150,105,45,120,200,70,85,190,60];   /* T1-like greys per tissue */
@@ -1119,7 +1123,7 @@ function applySeqRules(){
   const relevant={
     ti:P.seq===2, b:P.seq===3, dti:P.seq===3, venc:P.seq===5,
     flip:(P.seq===1||P.seq===4||P.seq===5),
-    pos:P.phantom===0,
+    pos:isSolid(),
     etl:trainOk(), esp:trainOk()&&P.etl>1, refoc:trainOk()&&P.etl>1,
   };
   Object.keys(relevant).forEach(k=>{
@@ -1127,7 +1131,7 @@ function applySeqRules(){
     s.input.disabled=s.output.disabled=!relevant[k];
     s.row.classList.toggle("off",!relevant[k]);
     s.row.dataset.tip=relevant[k]?(s.row.dataset.tipBase||""):
-      k==="pos"?"Only the brain phantom is a 3D object.":
+      k==="pos"?"Only the brain and knee phantoms are 3D objects.":
       (trainOk()&&(k==="esp"||k==="refoc")?"Needs a turbo train — raise Echo train length above 1.":
       "Not used by "+SEQ_NAMES[P.seq]+(P.epi&&k!=="flip"?" with EPI readout":"")+" — switch sequence to enable this control.");
   });
@@ -1173,7 +1177,7 @@ function syncControls(){
   b0Sel.sel.value=String(P.b0);
   matrixSel.sel.value=String(P.matrix);
   phantomSel.sel.value=String(P.phantom);
-  planeSel.sel.value=String(P.plane); planeSel.sel.disabled=P.phantom!==0; planeSel.row.classList.toggle("off",P.phantom!==0);
+  planeSel.sel.value=String(P.plane); planeSel.sel.disabled=!isSolid(); planeSel.row.classList.toggle("off",!isSolid());
   fatsatToggle.checked=!!P.fatsat;
   trajSel.sel.value=String(P.traj);
   reconSel.sel.value=String(P.recon);
@@ -1309,7 +1313,7 @@ async function run(){
 /* ---- protocol in the URL: only what differs from the default ---- */
 function saveHash(){
   if(acqAnim||cardiacPlaying) return;
-  const q=ORDER.filter(k=>P[k]!==BASE[k]).map(k=>k+"="+(+(+P[k]).toFixed(4)));
+  const q=ORDER.filter(k=>P[k]!==(k==="plane"?homePlane(P.phantom):BASE[k])).map(k=>k+"="+(+(+P[k]).toFixed(4)));
   if(sideView!=="kspace") q.push("view="+sideView);
   try{ history.replaceState(null,"",q.length?"#"+q.join("&"):location.pathname+location.search); }catch(e){}
 }
@@ -1326,6 +1330,7 @@ function loadHash(){
     else P[k]=range[k]?clamp(v,range[k][0],range[k][1]):(v?1:0);
     any=true;
   });
+  if(!q.has("plane")) P.plane=homePlane(P.phantom);
   const v=q.get("view"); if(v&&VIEWS.indexOf(v)>=0) setView(v);
   return any;
 }
@@ -1424,7 +1429,7 @@ function colorbar(ctx,fn,lo,hi,unit){
 }
 const protoLabel=()=>SEQ_SHORT[P.seq]+"  TR "+fmt(P.tr,0)+"  TE "+fmt(effTE(),effTE()<10?1:0)+(turbo()?"  ETL "+fmt(turbo().etl,0):"")+
     (P.seq===2?"  TI "+fmt(P.ti,0):"")+(P.seq===3?"  b="+fmt(P.b,0):"");
-const ORIENT=[["A","P","R","L"],["S","I","A","P"],null,["A","P","R","L"]];
+const ORIENT=[["A","P","R","L"],null,null,["A","P","R","L"]];
 function drawImage(){
   const canvas=$("imgCanvas"), cmp=pinned&&cmpMode!=="off"; let ctx;
   const signed=v=>darkDiverging(0.5+0.5*v);
@@ -1447,7 +1452,7 @@ function drawImage(){
   }
   if(P.tracts&&D.tract&&!cmp) drawTracts(ctx);
   ctx.shadowColor="#000"; ctx.shadowBlur=4;
-  const o=P.phantom?ORIENT[P.phantom]:[ORIENT[0],["S","I","A","P"],["S","I","R","L"]][P.plane];
+  const o=!isSolid()?ORIENT[P.phantom]:[ORIENT[0],["S","I","A","P"],["S","I","R","L"]][P.plane];
   if(o){
     ctx.fillStyle="rgba(230,238,247,.8)"; ctx.font="600 15px system-ui,sans-serif"; ctx.textAlign="center";
     ctx.fillText(o[0],320,22); ctx.fillText(o[1],320,630); ctx.fillText(o[2],16,326); ctx.fillText(o[3],624,326);
@@ -1791,7 +1796,7 @@ function renderStats(){
   $("chipB0").textContent=fmt(P.b0,2)+" T";
   $("chipLarmor").textContent=fmt(h[2],2)+" MHz";
   $("chipChem").textContent=fmt(h[3],0)+" Hz";
-  $("chipMatrix").textContent=D.n+" × "+D.n+" · FOV "+fmt(P.fov,0)+" mm · "+(P.phantom?"":PLANES[P.plane].toLowerCase()+" "+posLabel(P.pos)+" · ")+fmt(P.thk,1)+" mm thick";
+  $("chipMatrix").textContent=D.n+" × "+D.n+" · FOV "+fmt(P.fov,0)+" mm · "+(!isSolid()?"":PLANES[P.plane].toLowerCase()+" "+posLabel(P.pos)+" · ")+fmt(P.thk,1)+" mm thick";
   updateAcqCaptions();
   const atten=v=>isNum(v)?(v<=1.5?fmt(v*100,0)+"%":fmt(v,2)):"—";
   const extra=[];
@@ -1934,7 +1939,7 @@ function renderExplain(){
     s.push("<b>Phase contrast:</b> the bipolar gradient turns velocity into phase — the vessel at "+fmt(h[43],0)+" cm/s accrues "+fmt(h[19],0)+"° against VENC "+fmt(P.venc,0)+" cm/s. "+
       (h[55]>0.5?"<span class='warn'>Phase has wrapped past ±180°</span>: raise VENC or the fastest flow will read as reverse flow."
                :"Stay inside ±180°: lower VENC for sensitivity, raise it to avoid wrap-around aliasing."));
-  if(P.phantom===0&&P.thk>=8)
+  if(isSolid()&&P.thk>=8)
     s.push("<b>Thick slice ("+fmt(P.thk,1)+" mm):</b> each voxel averages everything through its depth. SNR is ×"+fmt(P.thk/5,1)+" that of 5 mm, but small lesions fade into their surroundings and slanted edges blur (<b>partial volume</b>).");
   else if(P.thk<=2.5)
     s.push("<b>Thin slice ("+fmt(P.thk,1)+" mm):</b> little averaging through the depth, so small structures keep their contrast, but SNR is only ×"+fmt(P.thk/5,2)+" that of 5 mm.");
@@ -2764,10 +2769,10 @@ function renderVolumeSlice(){
   ctx.drawImage(off,0,0,256,256);
   const center=Math.round((count-1)/2);
   const spacing=sliceSpacing();
-  const zMm=(P.phantom?0:P.pos)+(volSlice-(count-1)/2)*spacing;
-  read.innerHTML="<b>slice "+(volSlice+1)+"/"+count+"</b>, "+(P.phantom?"<b>"+(zMm>=0?"+":"")+fmt(zMm,1)+" mm</b>":PLANES[P.plane].toLowerCase()+" <b>"+posLabel(zMm)+"</b>")+
+  const zMm=(isSolid()?P.pos:0)+(volSlice-(count-1)/2)*spacing;
+  read.innerHTML="<b>slice "+(volSlice+1)+"/"+count+"</b>, "+(!isSolid()?"<b>"+(zMm>=0?"+":"")+fmt(zMm,1)+" mm</b>":PLANES[P.plane].toLowerCase()+" <b>"+posLabel(zMm)+"</b>")+
     (volSlice===center?" (center)":"")+
-    (!P.phantom&&Math.abs(zMm)>120?" · beyond the head model":"")+
+    (isSolid()&&Math.abs(zMm)>120?" · beyond the phantom":"")+
     " · spacing "+fmt(spacing,1)+" mm";
 }
 function syncVolume(){
@@ -3141,7 +3146,7 @@ const STATIC_TIPS={
  sliceModeSel:"2D multi-slice (interleaved slices, crosstalk, packages) vs 3D slab (partition encoding, sqrt(Nz) SNR, Nz time).",
  slicesSlider:"Number of slices (2D) or partitions (3D). Above 1, a slice stack appears in the viewer below. In 2D, slices that do not fit in TR force extra packages and multiply scan time.",
  volScrub:"Scrub through the simulated slice stack (centre slice = main image). Re-renders from the stored stack, no re-simulation.",
- volCanvas:"Multi-slice stack viewer: each slice is a full 64-matrix simulation cutting the 3D head at its own position; the stack is centred on the main image. In 2D mode the crosstalk factor applies to every slice.",
+ volCanvas:"Multi-slice stack viewer: each slice is a full 64-matrix simulation cutting the 3D anatomy at its own position; the stack is centred on the main image. In 2D mode the crosstalk factor applies to every slice.",
  gapSlider:"Slice gap as % of thickness (2D only): bigger gap, less crosstalk saturation of neighbours, less coverage.",
  lowFieldChip:"Current field strength for the low-field trade-off panel — change it with Field strength B0 in the console.",
  lowFieldRead:"The B0 bargain in numbers: SNR, time-to-match-SNR, SAR and chemical shift vs 1.5 T. Portable scanners live at 0.55 T and below.",

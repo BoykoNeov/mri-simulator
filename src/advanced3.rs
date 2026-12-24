@@ -442,13 +442,13 @@ pub struct FusResult {
 pub fn fus(inp: &Input, n: usize) -> FusResult {
     let peak_rise = 24.0; // degC above 37
     let sigma = 0.045f64; // focal sigma in FOV units
-    let focus = [0.35, -0.20, 0.0]; // head coordinates
+    let focus = [0.35, -0.20, 0.0]; // reference-slice axes
     let mut temp_map = vec![37.0f64; n * n];
     for iy in 0..n {
         for ix in 0..n {
             let x = ix as f64 / n as f64 * 2.0 - 1.0;
             let y = iy as f64 / n as f64 * 2.0 - 1.0;
-            let at = crate::head_point(inp, x, y);
+            let at = crate::reference_point(inp, x, y);
             let d2: f64 = (0..3).map(|i| (at[i] - focus[i]).powi(2)).sum();
             temp_map[iy * n + ix] = 37.0 + peak_rise * (-d2 / (2.0 * sigma * sigma)).exp();
         }

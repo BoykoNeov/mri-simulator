@@ -32,7 +32,7 @@ use bloch::{chem_shift_hz, ernst_angle_deg, larmor_mhz, Pulse, Vec3};
 use fft::C;
 pub use validate::{validate, validate_report};
 use tse::Train;
-use phantom::{brain_on_slice, phantom_at_z, slice_to_head, Voxel, MM_PER_UNIT, TISSUE_BASE, N_TISSUES};
+use phantom::{is_solid, solid_on_slice, phantom_at_z, slice_to_body, Voxel, MM_PER_UNIT, TISSUE_BASE, N_TISSUES};
 
 /// Implant radius in half-FOV units.
 const METAL_RADIUS: f64 = 0.045;
@@ -116,7 +116,8 @@ pub struct Input {
     pub esp_ms: f64,
     /// refocusing flip angle of the turbo train
     pub refoc_deg: f64,
-    /// Slice orientation: 0 axial, 1 sagittal, 2 coronal (brain phantom only)
+    /// Slice orientation: 0 axial, 1 sagittal, 2 coronal (brain and knee; the
+    /// knee's reference slice is sagittal)
     pub plane: usize,
     /// Slice centre along the plane's normal, mm: toward the top (axial),
     /// the patient's left (sagittal) or the back (coronal)
@@ -213,8 +214,8 @@ impl Input {
         self.slice_mm = self.slice_mm.clamp(1.0, 20.0);
         self.plane = self.plane.min(2);
         self.slice_pos_mm = self.slice_pos_mm.clamp(-120.0, 120.0);
-        if self.phantom != 0 {
-            // knee, grid and abdomen are single pictures
+        if !is_solid(self.phantom) {
+            // grid and abdomen are single pictures
             self.plane = 0;
             self.slice_pos_mm = 0.0;
         }
@@ -386,10 +387,10 @@ pub fn bssfp_signal(p: &Props, flip_deg: f64, tr: f64, te: f64, df_hz: f64) -> C
 
 use advanced::Rng;
 
-/// Through-slice sampling of the brain: (offset mm, weight) pairs, weights
+/// Through-slice sampling of a solid phantom: (offset mm, weight) pairs, weights
 /// summing to 1. 2D slices follow the RF profile, 3D partitions a box.
 fn slice_samples(inp: &Input) -> Vec<(f64, f64)> {
-    if inp.phantom != 0 {
+    if !is_solid(inp.phantom) {
         return vec![(0.0, 1.0)];
     }
     let slab = inp.slice_mode == 1;
@@ -503,8 +504,8 @@ pub fn simulate(inp_raw: &Input) -> Output {
             x = ((x + 1.0).rem_euclid(2.0)) - 1.0;
             y = ((y + 1.0).rem_euclid(2.0)) - 1.0;
             let voxel_at = |offset_mm: f64| -> Voxel {
-                if inp.phantom == 0 {
-                    brain_on_slice(inp.plane, x, y, (inp.slice_pos_mm + offset_mm) / MM_PER_UNIT)
+                if is_solid(inp.phantom) {
+                    solid_on_slice(inp.phantom, inp.plane, x, y, (inp.slice_pos_mm + offset_mm) / MM_PER_UNIT)
                 } else {
                     phantom_at_z(inp.phantom, x, y, inp.slice_z)
                 }
@@ -1259,8 +1260,8 @@ pub fn simulate(inp_raw: &Input) -> Output {
                 cardiac_phase: -1.0, map_mode: 0, dixon: 0.0, epi: 0.0,
                 ..inp
             };
-            // slices beyond the scanned head stay empty
-            if inp.phantom == 0 && sub.slice_pos_mm.abs() > MM_PER_UNIT {
+            // slices beyond the phantom stay empty
+            if is_solid(inp.phantom) && sub.slice_pos_mm.abs() > MM_PER_UNIT {
                 continue;
             }
             let out = simulate(&sub);
@@ -1313,26 +1314,28 @@ pub fn slice_spacing_mm(inp: &Input) -> f64 {
     inp.slice_mm * if inp.slice_mode == 1 { 1.0 } else { 1.0 + inp.gap_pct / 100.0 }
 }
 
-/// Tissue labels of the other two planes through the head centre, for slice
+/// Tissue labels of the other two planes through the phantom's centre, for slice
 /// planning: axial -> sagittal, coronal; sagittal -> axial, coronal;
-/// coronal -> axial, sagittal. Always the full 240 mm. Zero without a 3D head.
+/// coronal -> axial, sagittal. Always the full 240 mm. Zero for the 2D phantoms.
 fn scouts(inp: &Input) -> Vec<f64> {
     let mut out = vec![0.0; 2 * SCOUT * SCOUT];
-    if inp.phantom == 0 {
+    if is_solid(inp.phantom) {
         let planes = (0..3).filter(|&p| p != inp.plane);
         for (map, plane) in out.chunks_mut(SCOUT * SCOUT).zip(planes) {
             for (i, t) in map.iter_mut().enumerate() {
                 let at = |k: usize| (k as f64 + 0.5) / SCOUT as f64 * 2.0 - 1.0;
-                *t = brain_on_slice(plane, at(i % SCOUT), at(i / SCOUT), 0.0).tissue as f64;
+                *t = solid_on_slice(inp.phantom, plane, at(i % SCOUT), at(i / SCOUT), 0.0).tissue as f64;
             }
         }
     }
     out
 }
 
-/// Head coordinates of an image point, for labs that act at a fixed place.
-pub(crate) fn head_point(inp: &Input, x: f64, y: f64) -> [f64; 3] {
-    slice_to_head(inp.plane, x, y, inp.slice_pos_mm / MM_PER_UNIT)
+/// Image point in the axes of the phantom's reference slice (across, down,
+/// through), for labs that act at a fixed place.
+pub(crate) fn reference_point(inp: &Input, x: f64, y: f64) -> [f64; 3] {
+    let [bx, by, bz] = slice_to_body(inp.plane, x, y, inp.slice_pos_mm / MM_PER_UNIT);
+    if inp.phantom == 1 { [by, -bz, bx] } else { [bx, by, bz] }
 }
 
 /// Image-domain noise sigma (signal units). Proxy scaling, documented:

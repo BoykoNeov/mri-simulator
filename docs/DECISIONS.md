@@ -283,3 +283,16 @@
 - D63. Turbo spin echo keeps one water image per tissue group instead of one
   group per voxel, because a voxel can now hold several tissues.
 - D64. The QSM sources exist on axial slices near the centre only.
+
+## v0.13.0 — 3D knee
+
+- D65. The knee is a 3D object (`knee3`) like the brain, in any plane. Its
+  reference slice equals the former 2D knee exactly; with averaging off,
+  images from six protocols match v0.12.0 bit for bit.
+- D66. The dark band on that slice was called the ACL, but it runs down and
+  back, which is the course of the PCL. It is now the PCL, and a real ACL
+  (down and forward, from the lateral condyle) lies in the slices beside it.
+- D67. The vessel dot on the reference slice flows across it. It is kept as
+  a side branch of a vertical popliteal artery.
+- D68. The knee's home plane is sagittal. Links that name the knee but no
+  plane (all links before this version) open there.

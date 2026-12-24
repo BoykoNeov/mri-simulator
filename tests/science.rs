@@ -299,12 +299,13 @@ fn turbo_limits_fit_the_repetition_time() {
 }
 
 #[test]
-fn orthogonal_slices_show_the_same_head() {
+fn orthogonal_slices_show_the_same_anatomy() {
     // three planes cut the same solid: on the line where two of them meet,
     // the labels must agree. Positions sit on pixel centres.
     let n = 128usize;
     let mm = |i: usize| ((i as f64 + 0.5) / n as f64 * 2.0 - 1.0) * MM_PER_UNIT;
-    let map = |plane, pos| simulate(&Input { plane, slice_pos_mm: pos, matrix: n, noise_pct: 0.0, ..Default::default() }).tissue;
+    for phantom in [0, 1] {
+    let map = |plane, pos| simulate(&Input { phantom, plane, slice_pos_mm: pos, matrix: n, noise_pct: 0.0, ..Default::default() }).tissue;
     let flip = |i: usize| n - 1 - i; // z runs up, rows run down
     let mut tissues = std::collections::HashSet::new();
     for (ix, iy, iz) in [(40, 70, 64), (90, 85, 50), (64, 30, 100), (75, 95, 38)] {
@@ -317,6 +318,7 @@ fn orthogonal_slices_show_the_same_head() {
         }
     }
     assert!(tissues.len() >= 6, "lines crossed too few tissues: {tissues:?}");
+    }
 }
 
 #[test]
@@ -352,15 +354,44 @@ fn fibres_through_the_slice_diffuse_like_fibres_across_the_gradient() {
 
 #[test]
 fn every_plane_and_position_runs() {
-    for plane in 0..3 {
+    for phantom in [0, 1] { for plane in 0..3 {
         for pos in [-120.0, -60.0, 0.0, 45.0, 120.0] {
             for (seq, etl, dixon) in [(SEQ_SE, 12.0, 1.0), (SEQ_GRE, 1.0, 0.0), (SEQ_DWI, 1.0, 0.0), (SEQ_PC, 1.0, 0.0)] {
                 let o = simulate(&Input {
-                    plane, slice_pos_mm: pos, slice_mm: 20.0, seq, etl, dixon, tr_ms: 3000.0, matrix: 64,
+                    phantom, plane, slice_pos_mm: pos, slice_mm: 20.0, seq, etl, dixon, tr_ms: 3000.0, matrix: 64,
                     slices: 3.0, tracts: 1.0, fmri: 1.0, qsm: 1.0, fus: 1.0, metal: 0.5, ..Default::default()
                 });
                 assert!(flatten(&o).iter().all(|v| v.is_finite()), "plane {plane} pos {pos} seq {seq}");
             }
         }
-    }
+    } }
+}
+
+#[test]
+fn knee_ligaments_run_the_right_way() {
+    // follow each cruciate from femur to tibia on its own sagittal slice
+    let centre = |x: f64, z: f64| {
+        let ys: Vec<f64> = (-300..300).map(|i| i as f64 / 1000.0)
+            .filter(|&y| solid_on_slice(1, SAGITTAL, y, -z, x).tissue == T_BONE).collect();
+        assert!(!ys.is_empty(), "no ligament at x {x} z {z}");
+        ys.iter().sum::<f64>() / ys.len() as f64
+    };
+    // the ACL descends forward (y falls), the PCL backward
+    let acl = (centre(0.195, 0.10), centre(0.165, -0.05));
+    assert!(acl.1 < acl.0 - 0.05, "ACL {acl:?}");
+    let pcl = (centre(0.0, -0.02), centre(0.0, -0.06));
+    assert!(pcl.1 > pcl.0 + 0.02, "PCL {pcl:?}");
+}
+
+#[test]
+fn knee_edema_volume_is_the_sphere_it_was_drawn_as() {
+    let n = 128;
+    let pixels: usize = (-10..=10).map(|k| {
+        let o = simulate(&Input { phantom: 1, plane: CORONAL, slice_pos_mm: KNEE_EDEMA[1] * MM_PER_UNIT + 2.0 * k as f64,
+            matrix: n, ..Default::default() });
+        o.tissue.iter().filter(|&&t| t == T_LESION as f64).count()
+    }).sum();
+    let measured = pixels as f64 * (240.0 / n as f64).powi(2) * 2.0;
+    let truth = 4.0 / 3.0 * std::f64::consts::PI * (KNEE_EDEMA_RADIUS * MM_PER_UNIT).powi(3);
+    assert!((measured / truth - 1.0).abs() < 0.03, "{measured} vs {truth} mm3");
 }
