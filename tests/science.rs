@@ -229,3 +229,67 @@ fn cardiac_strain_is_the_mid_wall_value() {
     let strain = out.stats4[7];
     assert!((-30.0..-18.0).contains(&strain), "strain {strain}");
 }
+
+#[test]
+fn turbo_echo_order_shares_kspace_evenly_and_centres_te() {
+    use mri::tse::{echo_order, Train};
+    for etl in 2..=32usize {
+        for centre in 1..=etl {
+            let t = Train { etl, esp: 10.0, refoc: 180.0, centre };
+            for (n, first) in [(64usize, 0usize), (128, 0), (128, 26)] {
+                let order = echo_order(n, first, &t);
+                assert_eq!(order[n / 2], centre, "etl {etl} centre {centre}");
+                // no echo may fill more lines than there are shots
+                let shots = (n - first).div_ceil(etl);
+                for e in 1..=etl {
+                    let lines = order[first..].iter().filter(|&&o| o == e).count();
+                    assert!(lines <= shots, "etl {etl} centre {centre} first {first}: echo {e} has {lines} > {shots}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn turbo_kspace_matches_echo_by_echo_acquisition() {
+    use mri::tse::{echo_order, response, row_weights, weighted_kspace, Train};
+    let n = 32;
+    let inp = Input { etl: 8.0, esp_ms: 10.0, te_ms: 40.0, refoc_deg: 130.0, ..Default::default() }.clamped();
+    let t = Train::of(&inp).unwrap();
+    let props: Vec<Props> = [T_WM, T_CSF, T_MUSCLE].iter().map(|&k| tissue_props(k as usize, 1.5, 0.0, 0.0)).collect();
+    let group: Vec<usize> = (0..n * n).map(|i| (i / 7 + i / n) % 3).collect();
+    let image_at = |echo: usize| -> Vec<C> {
+        group.iter().map(|&g| {
+            let r = response(&t, &inp, &props[g]);
+            C::new(props[g].pd * r.mz * r.echoes[echo - 1], 0.0)
+        }).collect()
+    };
+    let order = echo_order(n, 0, &t);
+    let w: Vec<Vec<f64>> = props.iter().map(|p| row_weights(&order, &t, &response(&t, &inp, p).echoes)).collect();
+    let got = weighted_kspace(&image_at(t.centre), n, &group, &w, |v| v);
+    for row in 0..n {
+        // really acquire this line from the object as it is at that echo
+        let k = mri::fft::image_to_kspace(&image_at(order[row]), n);
+        for i in row * n..(row + 1) * n {
+            assert!((got[i] - k[i]).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn turbo_limits_fit_the_repetition_time() {
+    let c = Input { tr_ms: 200.0, te_ms: 12.0, etl: 32.0, esp_ms: 10.0, ..Default::default() }.clamped();
+    assert!(c.etl * c.esp_ms <= c.tr_ms && c.etl >= 2.0);
+    let c = Input { bandwidth: 50.0, etl: 8.0, esp_ms: 5.0, ..Default::default() }.clamped();
+    assert!(c.esp_ms >= 20.0, "readout must fit in the echo spacing");
+    // every option combination stays finite
+    for seq in [SEQ_SE, SEQ_IR] {
+        for (traj, recon, r) in [(0, 0, 1.0), (0, 1, 2.0), (0, 2, 2.0), (0, 3, 3.0), (0, 4, 3.0), (1, 0, 1.0), (2, 0, 1.0)] {
+            let o = simulate(&Input {
+                seq, traj, recon, undersample: r, etl: 32.0, esp_ms: 30.0, te_ms: 400.0, metal: 1.0,
+                partial_fourier: 0.7, dixon: 1.0, matrix: 64, tr_ms: 9000.0, ..Default::default()
+            });
+            assert!(flatten(&o).iter().all(|v| v.is_finite()), "seq {seq} traj {traj} recon {recon}");
+        }
+    }
+}

@@ -146,3 +146,48 @@ mod tests {
         assert!((super::e1(2.0) / super::e1(2.0 + 1e-12) - 1.0).abs() < 1e-9);
     }
 }
+
+/// Turbo spin echo by brute force: isochromats spread evenly over one crusher
+/// cycle, exact rotations, whole TRs repeated until steady. Returns Mz just
+/// before the 90 and the echo amplitudes, both in units of M0 (Mxy is spoiled
+/// after each train). The simulator uses extended phase graphs instead.
+/// `flips` are the refocusing angles; `ti` adds an inversion before the 90.
+/// Refocusing below 180 leaves Mz striped along the crusher. `keep_stripes`
+/// carries the stripes into the next TR, where they give faint extra echoes;
+/// otherwise only their mean survives, which is what the simulator assumes.
+pub fn tse_isochromats(
+    t1: f64, t2: f64, tr: f64, esp: f64, flips: &[f64], ti: Option<f64>, keep_stripes: bool,
+) -> (f64, Vec<f64>) {
+    use crate::bloch::{free, rf_pulse, Vec3};
+    // more spins than twice the highest dephasing order: the average is exact
+    let spins = 4 * flips.len() + 8;
+    let train = esp * flips.len() as f64;
+    let mut m = vec![Vec3::new(0.0, 0.0, 1.0); spins];
+    let mut mz = 0.0;
+    let mut echoes = Vec::new();
+    for _ in 0..4 {
+        echoes = vec![0.0; flips.len()];
+        mz = 0.0;
+        for (j, v) in m.iter_mut().enumerate() {
+            // crusher phase per half echo spacing, expressed as off-resonance
+            let df = 1000.0 / (0.5 * esp) * j as f64 / spins as f64;
+            if let Some(ti) = ti {
+                *v = free(rf_pulse(*v, 180.0, 0.0), ti, t1, t2, 1.0, 0.0);
+            }
+            mz += v.z / spins as f64;
+            *v = rf_pulse(*v, 90.0, 0.0); // +z to -y
+            for (e, &a) in flips.iter().enumerate() {
+                *v = free(*v, esp / 2.0, t1, t2, 1.0, df);
+                *v = rf_pulse(*v, a, 90.0);
+                *v = free(*v, esp / 2.0, t1, t2, 1.0, df);
+                echoes[e] -= v.y / spins as f64;
+            }
+        }
+        let mean = m.iter().map(|v| v.z).sum::<f64>() / spins as f64;
+        for v in m.iter_mut() {
+            let z = if keep_stripes { v.z } else { mean };
+            *v = free(Vec3::new(0.0, 0.0, z), tr - train - ti.unwrap_or(0.0), t1, t2, 1.0, 0.0);
+        }
+    }
+    (mz, echoes)
+}

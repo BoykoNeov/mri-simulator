@@ -8,6 +8,7 @@
 //! - regression: a stored earlier result. It catches unintended changes and
 //!   says nothing about whether the physics is right.
 
+use crate::tse::Train;
 use crate::advanced3::{self, cest_bm_z, cest_offsets, cest_pools};
 use crate::bloch::{self, chem_shift_hz, ernst_angle_deg, ir_null_ti_ms, larmor_mhz, Pulse, Vec3};
 use crate::fft::{self, C};
@@ -102,6 +103,7 @@ fn rel_rmse(img: &[f64], reference: &[f64]) -> f64 {
 pub fn validate() -> Vec<Anchor> {
     let mut a = Anchors(Vec::new());
     bloch_and_signal(&mut a);
+    turbo_spin_echo(&mut a);
     fourier(&mut a);
     reconstruction(&mut a);
     diffusion_and_mapping(&mut a);
@@ -181,6 +183,45 @@ fn bloch_and_signal(a: &mut Anchors) {
     let px = simulate(&Input { b0: 3.0, bandwidth: 250.0, matrix: 64, noise_pct: 0.0, ..Default::default() }).header[4];
     a.analytic("Chemical shift px (3 T, 250 Hz/px)", px, 3.5 * 42.577 * 3.0 / 250.0, 0.001);
     a.regression("WM T1 ratio 3T/1.5T", props(phantom::T_WM, 3.0).t1 / wm.t1, 1.27456, 1e-4);
+}
+
+fn turbo_spin_echo(a: &mut Anchors) {
+    let tse = Input { noise_pct: 0.0, matrix: 64, te_ms: 80.0, etl: 12.0, esp_ms: 10.0, refoc_deg: 180.0, ..Default::default() };
+    let train = |inp: &Input| Train::of(inp).expect("turbo protocol");
+    let wm = tissue_props(phantom::T_WM as usize, 1.5, 0.0, 0.0);
+    // a lone refocusing pulse of angle a returns sin^2(a/2) of the signal
+    let low = Input { refoc_deg: 120.0, ..tse };
+    let still = Props { t1: 1e12, t2: 1e12, ..wm };
+    a.analytic("TSE first echo, 150 deg pulse", train(&low).run(&still).0[0], 75f64.to_radians().sin().powi(2), 1e-9);
+    let short = Input { tr_ms: 600.0, ..low };
+    // whole train and steady-state Mz against brute-force isochromats
+    let worst = |inp: &Input, p: &Props, stripes: bool| {
+        let t = train(inp);
+        let flips: Vec<f64> = (0..t.etl).map(|k| t.flip(k)).collect();
+        let ti = (inp.seq == SEQ_IR).then_some(inp.ti_ms);
+        let (mz, echoes) = reference::tse_isochromats(p.t1, p.t2, inp.tr_ms, t.esp, &flips, ti, stripes);
+        let (ours, mz_end) = t.run(p);
+        let mz_ours = t.mz_before_90(inp, p, mz_end);
+        ours.iter().zip(&echoes).map(|(x, y)| (mz_ours * x - y).abs()).fold((mz_ours - mz).abs(), f64::max)
+    };
+    a.independent("TSE echoes vs isochromats, 180 deg", worst(&tse, &wm, false), 0.0, 1e-9);
+    a.independent("TSE echoes vs isochromats, 120 deg", worst(&short, &wm, false), 0.0, 1e-9);
+    a.at_most("TSE neglected inter-TR echoes, TR 600 (M0)", worst(&short, &wm, true), 0.003);
+    let flair = Input { seq: SEQ_IR, tr_ms: 9000.0, ti_ms: 2300.0, etl: 16.0, refoc_deg: 140.0, ..tse };
+    a.independent("TSE-FLAIR vs isochromats, CSF", worst(&flair, &tissue_props(4, 1.5, 0.0, 0.0), false), 0.0, 1e-9);
+    let csf = tissue_props(phantom::T_CSF as usize, 1.5, 0.0, 0.0);
+    let best = argmin(500.0, 6000.0, |ti_ms| sequence_signal(&Input { ti_ms, ..flair }, &csf, 0.0, 0.0).0);
+    a.independent("TSE-FLAIR null TI (ms)", train(&flair).null_ti(flair.tr_ms, &csf), best, 0.01);
+    // same TE, same tissue: stimulated echoes make low flips decay slower
+    let at_te = |inp: &Input| sequence_signal(inp, &wm, 0.0, 0.0).0;
+    let late = |inp: &Input| { let e = train(inp).run(&wm).0; e[11] / e[5] };
+    a.at_least("TSE late/mid echo, 120 deg / 180 deg", late(&low) / late(&tse), 1.05);
+    a.at_most("TSE WM signal at TE 80 / conventional SE", at_te(&tse) / at_te(&Input { etl: 1.0, ..tse }), 1.0);
+    let (one, twelve) = (simulate(&Input { etl: 1.0, ..tse }), simulate(&tse));
+    a.analytic("TSE scan time, ETL 1 / ETL 12", one.header[5] / twelve.header[5], 64.0 / 6.0, 1e-9);
+    // centric order with a long train low-passes short-T2 tissue
+    let blur = |etl| simulate(&Input { te_ms: 10.0, etl, ..tse }).stats2[14];
+    a.at_least("TSE WM blur, short TE, ETL 24", blur(24.0), 1.2);
 }
 
 fn fourier(a: &mut Anchors) {

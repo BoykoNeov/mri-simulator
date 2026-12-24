@@ -88,6 +88,27 @@ gamma/2pi = 42.577478518 MHz/T for 1H.
 - FOV smaller than the object wraps anatomy periodically, as a scanner
   folds signal from outside the FOV.
 
+## Turbo spin echo
+
+One 90 degree pulse, then ETL refocusing pulses ESP apart (CPMG phase, the
+first at 90 + angle/2). Extended phase graphs give every echo amplitude, so
+angles below 180 degrees mix in stimulated echoes, and give the Mz left at the
+end of the train, from which the steady state follows.
+
+- Effective TE = the echo placed on the k-space centre. All other lines are
+  weighted by their own echo, separately for every tissue, which produces T2
+  blurring (early echo at the centre) or slight edge enhancement (late echo).
+- SAR sums flip^2 over the whole train. ESP is at least 1/bandwidth + 3 ms,
+  and the train must fit into TR (after TI for IR).
+- Fat: apparent T2 rises from the table value toward 130 ms as ESP shrinks,
+  with the factor 1 - sinc(2 pi J ESP), J = 7 Hz. The mechanism (J-coupling
+  suppressed by closely spaced pulses) is established; the size is illustrative.
+- Not modelled: echoes carried between TRs by striped Mz (0.2% of M0 at TR 600,
+  120 degrees; an anchor bounds it), MT from the pulse train, diffusion between
+  echoes, and echo weighting on radial and spiral trajectories.
+- ETL 1 keeps the textbook PD (1-E1) E2, which ignores that the single 180
+  inverts the Mz regrown before it (about 2% at TR 500, TE 15).
+
 ## Phantoms
 
 Procedural axial brain (scalp fat, skull, cortex ribbon with gyri,
@@ -105,7 +126,7 @@ Tissue values at 1.5 T are representative literature numbers
 
 ## Scan time and SAR (proxies)
 
-SE/IR assume turbo spin echo with echo-train length 12; DWI assumes
+SE/IR fill ETL k-space lines per TR in whole shots (ETL 1 = conventional); DWI assumes
 single-shot EPI (one TR per direction set); GRE/bSSFP/PC fill one
 k-space line per TR. Lines are the ones really measured, so partial
 Fourier and GRAPPA calibration lines count. SAR is a relative proxy
@@ -129,16 +150,16 @@ Fourier and GRAPPA calibration lines count. SAR is a relative proxy
 
 ## Validation anchors
 
-`mri validate` checks 94 anchors and prints what kind of evidence each is:
+`mri validate` checks 104 anchors and prints what kind of evidence each is:
 
-- **analytic** (39): the simulator against a textbook formula or an exact
+- **analytic** (41): the simulator against a textbook formula or an exact
   identity, e.g. Larmor frequency, inversion nulls, FFT and Parseval,
   bSSFP optimum, direct saturation.
-- **independent** (21): against a second numerical method, or recovery of a
+- **independent** (25): against a second numerical method, or recovery of a
   value put into the simulated data. `src/reference.rs` holds matrix-exponential
   time propagation for CEST, an RK4 solution for hyperpolarized 13C and
-  a closed form for the CEM43 thermal dose.
-- **trend** (17): "A beats B" as an inequality with a stated margin.
+  a closed form for the CEM43 thermal dose, and isochromats for turbo spin echo.
+- **trend** (21): "A beats B" as an inequality with a stated margin.
 - **regression** (17): a stored earlier result or an input constant. It
   catches unintended changes; it is not evidence that the physics is right.
 

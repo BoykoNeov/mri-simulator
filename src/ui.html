@@ -259,7 +259,7 @@ footer{color:var(--dim);font-size:12.5px;text-align:center;padding:6px 0 18px}
   <div class="presetbar" id="presetBar"><span class="spacer"></span>
     <button id="resetBtn">Reset</button>
     <button id="shareBtn">Copy link</button>
-    <button id="tourBtn" class="primary" data-tip="A 12-step walk through the simulator: k-space, contrast, aliasing, SENSE, motion, Dixon, diffusion, fingerprinting, CEST, multi-slice and QSM. Each step loads a real preset and highlights the panel to watch. Esc exits any time.">Guided tour</button></div>
+    <button id="tourBtn" class="primary" data-tip="A 13-step walk through the simulator: k-space, contrast, turbo spin echo, aliasing, SENSE, motion, Dixon, diffusion, fingerprinting, CEST, multi-slice and QSM. Each step loads a real preset and highlights the panel to watch. Esc exits any time.">Guided tour</button></div>
 </nav>
 
 <div class="banner" id="banner" role="alert"></div>
@@ -651,12 +651,14 @@ const WASM_B64 = "__WASM_B64__";
 const ORDER = ["seq","tr","te","ti","flip","b0","b","matrix","r","motion","noise","chem",
   "metal","flow","gd","pf","fatsat","bw","phantom","venc","nex","fov","shim","kkeep","acq","probe",
   "traj","recon","dti","epi","dixon","map","tracts","slicemode","slices","gap",
-  "mrf","mrs","crossing","perf","fmri","qsm","cardiac","cest","c13","fus","mrfmodel","cestmodel"];
+  "mrf","mrs","crossing","perf","fmri","qsm","cardiac","cest","c13","fus","mrfmodel","cestmodel",
+  "etl","esp","refoc"];
 const BASE = {seq:0,tr:4000,te:95,ti:2500,flip:90,b0:1.5,b:1000,matrix:128,r:1,motion:0,
   noise:1,chem:1,metal:0,flow:1,gd:0,pf:1,fatsat:0,bw:250,phantom:0,venc:80,nex:1,fov:230,
   shim:0.5,kkeep:1,acq:1,probe:2,traj:0,recon:0,dti:0,epi:0,dixon:0,map:0,
   tracts:0,slicemode:0,slices:1,gap:20,mrf:0,mrs:0,crossing:0,perf:0,fmri:0,
-  qsm:0,cardiac:-1,cest:0,c13:0,fus:0,mrfmodel:1,cestmodel:1};
+  qsm:0,cardiac:-1,cest:0,c13:0,fus:0,mrfmodel:1,cestmodel:1,
+  etl:12,esp:9.5,refoc:180};
 let P = Object.assign({}, BASE);
 
 const SEQ_NAMES = ["Spin echo","Gradient echo (SPGR)","Inversion recovery","Diffusion (DWI)",
@@ -685,15 +687,16 @@ function fmtTime(s){ if(!isNum(s)) return "—";
 
 /* ================= presets ================= */
 const PRESETS = [
-  ["T1 SE",            {seq:0,tr:500, te:12, flip:90}],
+  ["T1 SE",            {seq:0,tr:500, te:12, flip:90,etl:3,esp:12}],
   ["T2 SE",            {seq:0,tr:4000,te:95, flip:90}],
-  ["FLAIR",            {seq:2,tr:9000,te:120,ti:2500,flip:90}],
-  ["STIR",             {seq:2,tr:4000,te:60, ti:170, flip:90}],
+  ["Conventional T2 SE",{seq:0,tr:4000,te:95, flip:90,etl:1}],
+  ["FLAIR",            {seq:2,tr:9000,te:120,ti:2500,flip:90,etl:16,esp:10}],
+  ["STIR",             {seq:2,tr:4000,te:60, ti:170, flip:90,esp:10}],
   ["GRE T2*",          {seq:1,tr:600, te:25, flip:20}],
   ["DWI b=1000",       {seq:3,tr:5000,te:80, flip:90,b:1000}],
   ["bSSFP",            {seq:4,tr:5,   te:2.5,flip:60,bw:800}],
   ["Phase contrast",   {seq:5,tr:30,  te:8,  flip:20,venc:80,flow:1}],
-  ["Post-gadolinium",  {seq:0,tr:550, te:12, flip:90,gd:1.5,fatsat:1}],
+  ["Post-gadolinium",  {seq:0,tr:550, te:12, flip:90,gd:1.5,fatsat:1,etl:3,esp:12}],
   ["Radial (motion-robust)",{seq:1,tr:600,te:25,flip:20,traj:1,motion:0.6}],
   ["SENSE R=3",       {seq:0,tr:4000,te:95,flip:90,r:3,recon:1}],
   ["DTI direction",    {seq:3,tr:5000,te:80,flip:90,b:1000,fatsat:1,dti:45}],
@@ -702,7 +705,7 @@ const PRESETS = [
   ["Tractography",     {seq:3,tr:5000,te:80,flip:90,b:1000,fatsat:1,tracts:1}],
   ["3D slab",          {seq:1,tr:25,te:5,flip:15,slicemode:1,slices:16}],
   ["MR fingerprinting",{mrf:1}],
-  ["MRS tumor spectrum",{mrs:1,te:144,probe:6}],
+  ["MRS tumor spectrum",{mrs:1,te:144,probe:6,esp:12}],
   ["Crossing fibres",  {seq:3,tr:5000,te:80,flip:90,b:1000,fatsat:1,tracts:1,crossing:1}],
   ["Plug-and-play R=4",{seq:0,tr:4000,te:95,flip:90,r:4,recon:4}],
   ["DCE perfusion",    {perf:2,probe:6}],
@@ -713,11 +716,12 @@ const PRESETS = [
   ["Low-field 0.55T",  {b0:0.55}],
   ["Hyperpolarized 13C",{c13:1,probe:6}],
   ["MRgFUS ablation",  {fus:1}],
+  ["Turbo spin echo blur",{seq:0,tr:3000,te:10,flip:90,etl:24,esp:10}],
   ["Artifact demo",    {seq:0,tr:2500,te:80, flip:90,r:2,motion:0.7,metal:0.7,chem:1,
-                         noise:3,shim:1.2,bw:120}],
+                         noise:3,shim:1.2,bw:120,esp:11.5}],
 ];
 const PRESET_CATS=[
-  ["Sequences & contrast",["T1 SE","T2 SE","FLAIR","STIR","GRE T2*","DWI b=1000","bSSFP",
+  ["Sequences & contrast",["T1 SE","T2 SE","Conventional T2 SE","FLAIR","STIR","GRE T2*","DWI b=1000","bSSFP",
     "Phase contrast","Post-gadolinium"]],
   ["Acquisition & reconstruction",["Radial (motion-robust)","SENSE R=3","GRAPPA R=3",
     "Compressed sensing R=4","Plug-and-play R=4","3D slab"]],
@@ -725,11 +729,13 @@ const PRESET_CATS=[
   ["Quantitative & functional",["MR fingerprinting","MRS tumor spectrum","DCE perfusion",
     "fMRI BOLD","QSM iron map","CEST amide"]],
   ["Advanced / exotic",["Cardiac cine","Low-field 0.55T","Hyperpolarized 13C","MRgFUS ablation"]],
-  ["Artifacts",["Artifact demo"]],
+  ["Artifacts",["Turbo spin echo blur","Artifact demo"]],
 ];
 const PRESET_TIPS={
  "T1 SE":"Spin echo, short TR/TE. Fat and white matter bright, CSF dark — the anatomy sequence. Try TR 300 vs 800 ms.",
  "T2 SE":"Spin echo, long TR/TE. Long-T2 fluid and edema glow; CSF brightest. The lesion-hunting weighting.",
+ "Conventional T2 SE":"One echo per excitation, as before turbo spin echo existed: the same contrast takes 12 times longer. Pin T2 SE as A and compare the fat.",
+ "Turbo spin echo blur":"24 echoes per excitation with the first on the k-space centre: late, decayed echoes fill the outer lines, so short-T2 tissue loses detail along phase encode. Lower ETL to sharpen.",
  "FLAIR":"Inversion recovery with TI at the CSF null (~2.5 s): free fluid goes black so periventricular lesions stand out.",
  "STIR":"Inversion recovery with short TI (~170 ms) nulling fat by T1 — robust fat suppression even with uneven B0.",
  "GRE T2*":"Gradient echo, no refocusing pulse: decay follows T2*, so iron, air and metal bloom dark; inflow keeps blood bright.",
@@ -811,6 +817,9 @@ const SLIDERS = {
   sequence:[
     ["tr","TR",5,10000,1,"ms",0,true],
     ["te","TE",2,300,0.5,"ms",1,true],
+    ["etl","Echo train length",1,32,1,"",0,false],
+    ["esp","Echo spacing",4,30,0.5,"ms",1,false],
+    ["refoc","Refocusing angle",60,180,5,"°",0,false],
     ["ti","TI (inversion)",20,3000,5,"ms",0,true],
     ["flip","Flip angle",1,180,1,"°",0,false],
     ["b","b-value",0,3000,25,"s/mm²",0,false],
@@ -838,6 +847,9 @@ const SLIDER_TIPS={
  tr:"Repetition time between excitations. Short TR saturates long-T1 tissue (T1 weighting, CSF dark); long TR lets all recover (proton-density/T2 weighting). Typical: 400-600 ms T1, 3000+ ms T2.",
  te:"Echo time: how long transverse magnetisation decays before readout. Short TE minimises T2 decay; long TE (80-120 ms) gives T2 weighting, CSF bright.",
  ti:"Inversion time (inversion recovery only): delay after the 180-degree pulse. TI at a tissue's null (CSF ~2500 ms, fat ~170 ms at 1.5 T) erases that tissue — FLAIR/STIR.",
+ etl:"Turbo (fast) spin echo: how many echoes, and so k-space lines, each excitation delivers. 1 is a conventional spin echo. Longer trains divide the scan time but blur short-T2 tissue and raise SAR.",
+ esp:"Time between echoes of the turbo train. Short spacing means less decay across the train, so less blur. It cannot be shorter than the readout (1/bandwidth) plus about 3 ms.",
+ refoc:"Flip angle of the train's refocusing pulses. Below 180° stimulated echoes mix in: SAR drops steeply, and signal decays more slowly because some of it waits along z, where only T1 acts.",
  flip:"Excitation flip angle. GRE/bSSFP/phase-contrast use small flips for speed; the Ernst angle maximises GRE signal for a given TR/T1 (see readouts).",
  b:"Diffusion weighting strength (DWI only). b=0 is T2-like; b=1000 s/mm2 crushes free water, restricted infarct stays bright; higher b, more diffusion contrast, less SNR.",
  dti:"Direction of the diffusion gradient (DWI only). Signal drops most when the gradient aligns with fibres — rotate it and watch white matter change; the FA map summarises anisotropy.",
@@ -896,14 +908,14 @@ function makeSlider(cfg){
   out.addEventListener("keydown",ev=>{ if(ev.key==="Enter") out.blur(); });
   out.addEventListener("change",()=>{
     const v=parseFloat(out.value.replace(",","."));
-    if(isFinite(v)){ P[key]=clamp(key==="r"||key==="nex"?Math.round(v):v,min,max); clearPresetActive(); schedule(0); }
+    if(isFinite(v)){ P[key]=clamp(key==="r"||key==="nex"||key==="etl"?Math.round(v):v,min,max); clearPresetActive(); schedule(0); }
     refreshSlider(key);
   });
   row.append(lab,inp,out);
   sliderEls[key]={input:inp,output:out,cfg:cfg,row:row,unit:unit,dec:dec};
   inp.addEventListener("input",()=>{
     P[key]=sliderVal(cfg,+inp.value);
-    refreshSlider(key); clearPresetActive(); schedule(60);
+    refreshSlider(key); if(key==="etl") applySeqRules(); clearPresetActive(); schedule(60);
   });
   return row;
 }
@@ -986,7 +998,7 @@ function buildControls(){
      [2,"GRAPPA (k-space kernel)"],[3,"Compressed sensing (FISTA)"],
      [4,"Plug-and-play (denoiser prior)"]],
     v=>{P.recon=+v;clearPresetActive();syncControls();schedule(0);});
-  const epiT=makeToggle("EPI readout","epiTgl",on=>{P.epi=on?1:0;clearPresetActive();schedule(0);});
+  const epiT=makeToggle("EPI readout","epiTgl",on=>{P.epi=on?1:0;clearPresetActive();applySeqRules();schedule(0);});
   epiToggle=epiT.input;
   const dixonT=makeToggle("Dixon fat–water","dixonTgl",on=>{P.dixon=on?1:0;clearPresetActive();schedule(0);});
   dixonToggle=dixonT.input;
@@ -1033,23 +1045,33 @@ function buildControls(){
   });
   probeSel.addEventListener("change",()=>{P.probe=+probeSel.value;schedule(0);});
 }
+/* echo trains apply to spin echo and inversion recovery without EPI */
+const trainOk=()=>(P.seq===0||P.seq===2)&&!P.epi;
+/* the train as the core ran it (limits applied), or null */
+function turbo(){
+  const s=D&&D.stats2;
+  return s&&trainOk()&&s[11]>1?{etl:s[11],te:s[12],centre:s[13],blur:s[14],esp:s[15]}:null;
+}
+const effTE=()=>{ const t=turbo(); return t?t.te:P.te; };
 function applySeqRules(){
   const relevant={
     ti:P.seq===2, b:P.seq===3, dti:P.seq===3, venc:P.seq===5,
     flip:(P.seq===1||P.seq===4||P.seq===5),
+    etl:trainOk(), esp:trainOk()&&P.etl>1, refoc:trainOk()&&P.etl>1,
   };
   Object.keys(relevant).forEach(k=>{
     const s=sliderEls[k]; if(!s) return;
     s.input.disabled=s.output.disabled=!relevant[k];
     s.row.classList.toggle("off",!relevant[k]);
     s.row.dataset.tip=relevant[k]?(s.row.dataset.tipBase||""):
-      "Not used by "+SEQ_NAMES[P.seq]+" — switch sequence to enable this control.";
+      (trainOk()&&(k==="esp"||k==="refoc")?"Needs a turbo train — raise Echo train length above 1.":
+      "Not used by "+SEQ_NAMES[P.seq]+(P.epi&&k!=="flip"?" with EPI readout":"")+" — switch sequence to enable this control.");
   });
 }
 function updateAcqCaptions(){
   const tc=$("trajCaption"), rc=$("reconCaption");
   if(tc) tc.innerHTML = P.traj===0
-    ? "One phase-encode line per TR. Undersampling folds anatomy over; motion ghosts along the phase direction."
+    ? "Phase-encode lines one by one: one per TR, or one per echo of a turbo train. Undersampling folds anatomy over; motion ghosts along the phase direction."
     : (P.traj===1?"<b>Radial spokes</b>":"<b>Spiral interleaves</b>")+
       " oversample the k-space centre every shot, so motion blurs instead of ghosting and undersampling gives "+
       "<b>streaks, not fold-over</b> — the motion-robust choice for uncooperative patients."+
@@ -1334,7 +1356,7 @@ function colorbar(ctx,fn,lo,hi,unit){
   }
   ctx.fillStyle="#9db2c7"; ctx.fillText(unit,x+w,y-15); ctx.textAlign="left";
 }
-const protoLabel=()=>SEQ_SHORT[P.seq]+"  TR "+fmt(P.tr,0)+"  TE "+fmt(P.te,P.te<10?1:0)+
+const protoLabel=()=>SEQ_SHORT[P.seq]+"  TR "+fmt(P.tr,0)+"  TE "+fmt(effTE(),effTE()<10?1:0)+(turbo()?"  ETL "+fmt(turbo().etl,0):"")+
     (P.seq===2?"  TI "+fmt(P.ti,0):"")+(P.seq===3?"  b="+fmt(P.b,0):"");
 const ORIENT=[["A","P","R","L"],["S","I","A","P"],null,["A","P","R","L"]];
 function drawImage(){
@@ -1790,6 +1812,9 @@ function renderStats(){
   ];
   if(P.seq===1||P.seq===4||P.epi) cards.push(statCard("T2* white matter",fmt(h[49],0)+' <small>ms</small>',"fat–water period "+fmt(h[48],2)+" ms"));
   if(P.seq===1||P.seq===5) cards.push(statCard("Ernst angle",h[15]>0?fmt(h[15],1)+"°":"—","max white-matter signal at this TR"));
+  const tt=turbo();
+  if(tt) cards.push(statCard("Effective TE",fmt(tt.te,1)+' <small>ms</small>',"echo "+fmt(tt.centre,0)+" of "+fmt(tt.etl,0)+" on the k-space centre"));
+  if(tt&&P.traj===0) cards.push(statCard("Phase-encode blur","×"+fmt(tt.blur,2),"white matter, 1 = no T2 filtering"));
   if(P.seq===2) cards.push(statCard("Null TI",fmt(h[16],0)+' <small>ms CSF</small>',"fat nulls at "+fmt(h[17],0)+" ms"));
   if(P.seq===3) cards.push(statCard("Diffusion signal left",atten(h[44])+' <small>WM</small>',
       "CSF "+atten(h[45])+" · infarct "+atten(h[46])+" at b="+fmt(P.b,0)));
@@ -1811,6 +1836,20 @@ function renderExplain(){
     else
       s.push("<b>Mixed weighting:</b> TR "+fmt(P.tr,0)+" ms / TE "+fmt(P.te,0)+" ms sits between the T1 and T2 regimes, so "+
         names[order[0]]+" leads and "+names[order[order.length-1]]+" trails, with neither contrast mechanism fully in charge.");
+  }
+  const tt=turbo();
+  if(tt){
+    s.push("<b>Turbo spin echo:</b> each excitation yields "+fmt(tt.etl,0)+" echoes, "+fmt(tt.esp,1)+" ms apart, and each fills a different band of k-space. Echo "+
+      fmt(tt.centre,0)+" sits on the centre, so contrast follows an <b>effective TE of "+fmt(tt.te,0)+" ms</b>"+
+      (Math.abs(tt.te-P.te)>0.75*tt.esp?" <span class='warn'>(TE "+fmt(P.te,0)+" ms is outside this train: change the train length or spacing)</span>":"")+
+      ". The other echoes filter the outer lines"+
+      (P.traj>0?" (not modelled for radial and spiral)"
+        :tt.blur>1.1?": here white matter is <b>blurred ×"+fmt(tt.blur,2)+"</b> along phase encode"
+        :tt.blur<0.95?": here early, strong echoes land outside and slightly <b>sharpen</b> edges"
+        :", mildly at these settings")+
+      ". Fat is brighter than on a conventional spin echo because close pulses suppress its J-coupling (size of the effect is illustrative).");
+    if(P.refoc<175) s.push("<b>Refocusing at "+fmt(P.refoc,0)+"°</b> stores part of the signal along z between pulses and returns it as stimulated echoes: SAR falls, and decay is slower than T2 alone.");
+    if(tt.etl<P.etl-0.5) s.push("<span class='warn'>Only "+fmt(tt.etl,0)+" of "+fmt(P.etl,0)+" echoes fit</span> before the next excitation; raise TR for the full train.");
   }
   if(P.seq===1)
     s.push("<b>Gradient echo:</b> no 180° refocusing pulse, so decay follows <b>T2*</b> — field inhomogeneity and susceptibility count in full. "+
@@ -2207,7 +2246,7 @@ function drawSignal(){
   const tNow=blochPoint(blochIdx).t;
   drawChart($("sigCanvas"),xs,[{ys:ys,color:C1,width:2.4}],
     {aspect:500/620,xLabel:"time (ms)",xUnit:"ms",yLabel:"|Mxy|",fill:true,
-     markerX:P.seq===2?P.ti+P.te:P.te,markerLabel:"echo · TE "+fmt(P.te,P.te<10?1:0)+" ms",
+     markerX:(P.seq===2?P.ti:0)+effTE(),markerLabel:(turbo()?"effective TE ":"echo · TE ")+fmt(effTE(),effTE()<10?1:0)+" ms",
      after:r=>{
        if(tNow<xs[0]||tNow>xs[xs.length-1]) return;
        const x=r.xmap(tNow); r.ctx.strokeStyle="rgba(248,250,252,.55)"; r.ctx.lineWidth=1.2;
@@ -2221,17 +2260,21 @@ function drawSignal(){
     4:"Magnetisation is recycled every few ms instead of spoiled, so the signal settles into a steady state set by T2/T1 — high and continuous, but exquisitely sensitive to off-resonance.",
     5:"The bipolar gradient leaves stationary tissue refocused but gives moving blood a phase proportional to velocity — magnitude here, velocity in the phase map.",
   };
-  if(drawSignal._seq!==P.seq){ drawSignal._seq=P.seq; $("sigCaption").innerHTML=cap[P.seq]; }
+  const tt=turbo(), capKey=P.seq+(tt?"t":"");
+  if(tt) cap[P.seq]="Every refocusing pulse forms another <b>echo</b>, so the envelope falls with T2 instead of T2*. Dips between echoes are shallow when, as in white matter, T2* is close to T2. Each echo fills its own band of k-space; the marked one sets the contrast."+
+    (P.seq===2?" The inversion and TI before the train decide which tissue is nulled.":"");
+  if(drawSignal._seq!==capKey){ drawSignal._seq=capKey; $("sigCaption").innerHTML=cap[P.seq]; }
 }
 const CURVE_SHORT=["White m.","Gray m.","CSF","Fat","Blood","Lesion"];
 function drawCurves(){
-  const teSeries=[],trSeries=[];
+  const teSeries=[],trSeries=[], tt=turbo();
+  const minTr=tt?tt.etl*tt.esp+(P.seq===2?P.ti:0):P.te;
   for(let k=0;k<6;k++){
     teSeries.push({name:CURVE_SHORT[k],ys:D.curvesTe.subarray(k*64,k*64+64),color:CURVE_COLORS[k]});
-    trSeries.push({name:CURVE_SHORT[k],ys:D.curvesTr.subarray(k*64,k*64+64).map((v,i)=>D.xTr[i]<P.te?NaN:v),color:CURVE_COLORS[k]});
+    trSeries.push({name:CURVE_SHORT[k],ys:D.curvesTr.subarray(k*64,k*64+64).map((v,i)=>D.xTr[i]<minTr?NaN:v),color:CURVE_COLORS[k]});
   }
   drawChart($("teCanvas"),Array.from(D.xTe),teSeries,
-    {h:330,endLabels:true,xUnit:"ms",xLabel:"TE (ms)",yLabel:"signal",markerX:P.te,markerLabel:"TE "+fmt(P.te,0)});
+    {h:330,endLabels:true,xUnit:"ms",xLabel:"TE (ms)",yLabel:"signal",markerX:effTE(),markerLabel:"TE "+fmt(effTE(),0)});
   drawChart($("trCanvas"),Array.from(D.xTr),trSeries,
     {h:330,endLabels:true,xUnit:"ms",xLabel:"TR (ms, log scale)",yLabel:"signal",logX:true,
      markerX:P.tr,markerLabel:"TR "+fmt(P.tr,0)});
@@ -2244,11 +2287,17 @@ function drawSequence(){
   const rows=[["RF",68],["Gz slice",132],["Gy phase",200],["Gx read",268],["ADC",338]];
   /* display window: one echo train, compressed if TR is long */
   let tEnd;
-  if(P.seq===2) tEnd=P.ti+P.te*1.45+60;
+  const tt=turbo();
+  if(tt) tEnd=(P.seq===2?P.ti:0)+4+(tt.etl+0.6)*tt.esp;
+  else if(P.seq===2) tEnd=P.ti+P.te*1.45+60;
   else if(P.seq===4) tEnd=P.tr*4.4;
   else tEnd=Math.max(P.te*1.9,70);
   const compressed=P.tr>tEnd*1.15;
-  const X=t=>L+clamp(t/tEnd,0,1)*pw;
+  /* TI dwarfs a turbo train: give the wait 30% of the width, the train 70% */
+  const brk=tt&&P.seq===2?P.ti:0;
+  const frac=t=>brk?(t<brk?0.3*t/brk:0.3+0.7*(t-brk)/(tEnd-brk)):t/tEnd;
+  const timeAt=f=>brk?(f<0.3?brk*f/0.3:brk+(tEnd-brk)*(f-0.3)/0.7):f*tEnd;
+  const X=t=>L+clamp(frac(t),0,1)*pw;
   ctx.font="600 14px system-ui,sans-serif"; ctx.textAlign="right";
   rows.forEach(([name,y])=>{
     ctx.fillStyle="#8fa6bd"; ctx.fillText(name,L-12,y+5);
@@ -2256,12 +2305,12 @@ function drawSequence(){
     ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(L+pw,y); ctx.stroke();
   });
   ctx.textAlign="center"; ctx.fillStyle="#7d92a9"; ctx.font="12px system-ui,sans-serif";
-  for(let g=0;g<=4;g++){
-    const t=tEnd*g/4,x=X(t);
+  (brk?[0,0.3,0.533,0.767,1]:[0,0.25,0.5,0.75,1]).forEach(f=>{
+    const t=timeAt(f),x=X(t);
     ctx.strokeStyle="rgba(90,120,155,.12)";
     ctx.beginPath(); ctx.moveTo(x,26); ctx.lineTo(x,362); ctx.stroke();
     ctx.fillText(fmt(t,t<20?1:0)+" ms",x,384);
-  }
+  });
   const pulse=(t,label,color,amp)=>{
     const x=X(t),w=Math.max(16,pw*0.022),y=68,a=34*(amp||1);
     ctx.strokeStyle=color; ctx.lineWidth=2.4; ctx.beginPath();
@@ -2305,8 +2354,40 @@ function drawSequence(){
     block(3,tExc+P.te*0.30,tExc+P.te*0.44,"dephase","#2dd4bf",-1);
     adc(tExc+P.te);
   };
+  /* turbo train: a pulse and an echo per spacing, with stepped phase encodes
+     that follow k-space from the chosen echo outward */
+  const turboTrain=tExc=>{
+    const y=[68,132,200,338], x=t=>X(tExc+t*tt.esp), step=x(1)-x(0), labelled=step>46;
+    pulse(tExc,"90°","#22d3ee",1);
+    for(let k=0;k<tt.etl;k++){
+      const xp=x(k+0.5), xe=x(k+1), main=k+1===tt.centre, a=28*(0.55+0.45*P.refoc/180);
+      ctx.strokeStyle="#fbbf24"; ctx.lineWidth=2.2;
+      ctx.beginPath(); ctx.moveTo(xp,y[0]); ctx.lineTo(xp,y[0]-a); ctx.stroke();
+      ctx.fillStyle="#38bdf855"; ctx.fillRect(xp-step*0.14,y[1]-16,step*0.28,16);
+      const g=clamp((k+1-tt.centre)/Math.max(tt.centre-1,tt.etl-tt.centre,1),-1,1)*24;
+      ctx.fillStyle="#a78bfa"; ctx.fillRect(xp+step*0.16,y[2],step*0.14,-g||-1);
+      ctx.fillRect(xe+step*0.20,y[2],step*0.14,g||1);
+      ctx.fillStyle="#2dd4bf44"; ctx.fillRect(xe-step*0.18,y[3]-70-14,step*0.36,14);
+      ctx.fillStyle=main?"#fbbf24":"rgba(45,212,191,.35)";
+      ctx.fillRect(xe-step*0.18,y[3]-15,step*0.36,30);
+      if(labelled&&k===0){ ctx.fillStyle="#fbbf24"; ctx.font="700 13px system-ui,sans-serif"; ctx.fillText(fmt(P.refoc/2+90,0)+"°",xp,y[0]-a-8); }
+      else if(labelled&&k===1){ ctx.fillStyle="#fbbf24"; ctx.fillText(fmt(P.refoc,0)+"°",xp,y[0]-a-8); }
+      if(main){ ctx.fillStyle="#fbbf24"; ctx.font="700 13px system-ui,sans-serif"; ctx.textAlign="center";
+        ctx.fillText("k-space centre",clamp(xe,L+50,L+pw-50),y[3]-24); }
+    }
+  };
   let note="";
-  if(P.seq===0||P.seq===3){
+  if(tt){
+    if(P.seq===2){
+      pulse(4,"180° inversion","#fb7185",1.15);
+      ctx.fillStyle="#fda4af"; ctx.font="700 13px system-ui,sans-serif"; ctx.textAlign="center";
+      ctx.fillText("TI (compressed)",X(P.ti*0.55),92);
+    }
+    turboTrain((P.seq===2?P.ti:0)+4);
+    note=(P.seq===2?"Inversion, wait TI = "+fmt(P.ti,0)+" ms, then a turbo train. ":"")+
+      fmt(tt.etl,0)+" refocusing pulses give "+fmt(tt.etl,0)+" echoes, each with its own phase-encode step (Gy), rewound before the next pulse. "+
+      "The highlighted echo fills the k-space centre and sets the effective TE of "+fmt(tt.te,0)+" ms.";
+  }else if(P.seq===0||P.seq===3){
     echoTrain(4,"90°");
     pulse(4+P.te/2,"180°","#fbbf24",1.15);
     block(1,4+P.te/2-2,4+P.te/2+6,"","#38bdf8");
@@ -3114,6 +3195,9 @@ const TOUR_STEPS=[
  {title:"FLAIR — nulling a tissue on purpose",
   preset:"FLAIR", view:"kspace", target:"viewPanel",
   text:"Inversion recovery first flips all magnetization upside down, then waits. At one specific inversion time, TI, a chosen tissue passes through zero and contributes no signal. FLAIR picks the <b>CSF null</b>, so free fluid goes black while the lesion beside the ventricle — bright on T2 but hidden against bright CSF — now stands out clearly."},
+ {title:"Turbo spin echo — speed that costs sharpness",
+  preset:"Turbo spin echo blur", view:"kspace", target:"viewPanel",
+  text:"Spin-echo scans are fast because one excitation is refocused again and again, and each echo fills its own part of k-space. Here <b>24 echoes</b> share one excitation. The first lands on the centre and sets the contrast; the last, badly decayed ones fill the edges, so short-T2 tissue is <b>blurred vertically</b> while CSF stays sharp. Lower <b>Echo train length</b> to 1 and watch detail return and scan time climb."},
  {title:"Aliasing — skipping lines folds the image",
   params:{seq:0,tr:4000,te:95,flip:90,r:4,recon:0}, view:"kspace", target:"viewPanel",
   text:"Here we acquire only every fourth phase-encode line (R = 4) and reconstruct naively. The missing lines make anatomy <b>fold over itself</b> in ghostly copies — this is aliasing, and it is why scan time and field of view fight each other. The next step shows how parallel imaging unfolds exactly this mess."},

@@ -83,6 +83,9 @@ fn handle(mut stream: std::net::TcpStream) {
             fus: g("fus", 0.0),
             mrf_model: g("mrfmodel", 1.0),
             cest_model: g("cestmodel", 1.0),
+            etl: g("etl", d.etl),
+            esp_ms: g("esp", d.esp_ms),
+            refoc_deg: g("refoc", d.refoc_deg),
             slice_z: 0.0,
             in_volume: false,
         };

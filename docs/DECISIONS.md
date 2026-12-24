@@ -243,3 +243,23 @@
 - D50. `src/reference.rs` solves CEST, 13C and thermal dose by other methods.
   This exposed two readout errors (CEST offset, 13C area), now fixed.
 - D51. The fMRI motion anchor changes motion only; it also raised noise before.
+
+## v0.11.0 — Turbo spin echo, GitHub checks
+
+- D52. SE and IR run a real echo train (`src/tse.rs`) when ETL > 1. Before,
+  scan time assumed 12 echoes (D9) while the image was a single-echo spin
+  echo. ETL 1 is now a true conventional spin echo, one line per TR. The
+  core defaults to ETL 1, the interface to ETL 12 x 9.5 ms.
+- D53. Effective TE is the echo nearest the requested TE; the interface says
+  so when TE lies outside the train. Echo-to-line order is centric or
+  linear, whichever puts the jump between first and last echo farther out.
+- D54. Blur is computed per tissue: each relaxation group has its own
+  k-space, weighted line by line. Checked against acquiring every line from
+  the object as it is at that echo.
+- D55. The brute-force isochromat check exposed an error in the first
+  version: magnetisation regrown during a train with pulses below 180
+  degrees feeds back into Mz. It is now carried through the EPG.
+- D56. Fat's T2 lengthening in a train follows the J-coupling mechanism, but
+  its size is illustrative: no measured fat T2 against echo spacing was found.
+- D57. CI rebuilds index.html and compares it byte for byte; the toolchain
+  is pinned to make that possible.

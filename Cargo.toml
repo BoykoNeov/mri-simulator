@@ -1,6 +1,6 @@
 [package]
 name = "mri"
-version = "0.10.1"
+version = "0.11.0"
 edition = "2021"
 description = "Interactive MRI physics simulator: Bloch equations, k-space, contrast, artifacts, flow, diffusion. One Rust core for desktop and browser (WASM)."
 license = "MIT"

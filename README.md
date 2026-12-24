@@ -1,9 +1,9 @@
-# MRI Simulator v0.10.1
+# MRI Simulator v0.11.0
 
 Interactive MRI physics: Bloch equations -> k-space -> T1/T2 contrast,
 artifacts, flow, diffusion. One zero-crate Rust core runs on Windows
 desktop and in the browser (WASM) with identical physics, so the two
-can never drift apart. Checked by 94 validation anchors
+can never drift apart. Checked by 104 validation anchors
 (`mri validate`), each labelled analytic, independent, trend or
 regression so a pass is not oversold; simplifications are documented in `docs/MODEL.md`.
 
@@ -21,8 +21,8 @@ Educational simulator — not for diagnosis.
   `mri-gui.exe`. It serves the interactive UI on 127.0.0.1 and opens
   your browser. Fully offline. Close the console window to stop it.
   (Prebuilt executables are not in this repository.)
-- **CLI**: `mri validate` (94 labelled anchors), `mri presets`,
-  `mri sim t2-se` (also `t1-se`, `flair`, `stir`, `gre-t2star`, `tof`,
+- **CLI**: `mri validate` (104 labelled anchors), `mri presets`,
+  `mri sim t2-se` (also `t1-se`, `t2-conventional`, `tse-blur`, `flair`, `stir`, `gre-t2star`, `tof`,
   `dwi-b1000`, `bssfp`, `phase-contrast`, `post-gd`, `radial`, `spiral`,
   `sense-r3`, `dti`, `epi`, `dixon`, `t2-map`, `grappa-r3`, `cs-r4`,
   `tractography`, `slab-3d`, `mrf`, `mrs-tumor`, `crossing`, `pnp-r4`,
@@ -35,6 +35,8 @@ Educational simulator — not for diagnosis.
 - Six sequences: spin echo, GRE/SPGR, inversion recovery (FLAIR/STIR),
   diffusion DWI, bSSFP, phase contrast. Presets for the classic
   weightings plus an artifact demo.
+- Turbo spin echo: echo train length, echo spacing and refocusing angle set
+  scan time, effective TE, T2 blurring, SAR and fat brightness.
 - Watch k-space being acquired centre-first: contrast appears before
   detail. Mask the k-space radius to see blur vs ringing trade-offs.
 - Bloch vector animation with the ensemble FID / spin-echo signal curve
@@ -73,9 +75,13 @@ Needs Rust (https://rustup.rs). No crates, fully offline after toolchain.
 ```
 cargo build --release            # CLI + GUI for your OS
 cargo test --release             # physics and science tests
-bash build-wasm.sh               # WASM core + single-file index.html
+bash build-wasm.sh               # WASM core + single-file index.html (commit it)
 build-windows.bat                # Windows executables (on Windows)
 ```
+
+GitHub runs the tests and `mri validate` on every push, and checks that
+the committed `index.html` matches the source. The compiler version is
+pinned in `rust-toolchain.toml` so that this comparison is exact.
 
 Cross-building the Windows executables from Linux uses the
 `x86_64-pc-windows-gnu` target.
@@ -87,9 +93,10 @@ Cross-building the Windows executables from Linux uses the
 - `src/fft.rs` — planned mixed-radix FFT, k-space conventions
 - `src/lib.rs` — sequence signal equations, acquisition model,
   reconstruction, stats, contrast curves
+- `src/tse.rs` — turbo spin echo: EPG echo train, k-space echo order
 - `src/validate.rs` — the validation anchors and their labels
 - `src/reference.rs` — independent solvers the anchors compare with
-- `src/wasm.rs` — hand-written WASM exports (48 f64 params in, flat
+- `src/wasm.rs` — hand-written WASM exports (51 f64 params in, flat
   f64 buffer out; layout documented in `flatten`)
 - `src/ui.html` — the whole interactive UI (dual WASM / desktop API)
 - `tests/science.rs` — checks against independent brute-force solutions

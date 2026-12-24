@@ -6,32 +6,34 @@ use mri::{simulate, tissue_props, validate_report, Input, SEQ_BSSFP, SEQ_DWI, SE
 fn presets() -> Vec<(&'static str, Input)> {
     let d = Input::default();
     vec![
-        ("t1-se", Input { seq: SEQ_SE, tr_ms: 500.0, te_ms: 15.0, ..d }),
-        ("t2-se", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, ..d }),
-        ("pd-se", Input { seq: SEQ_SE, tr_ms: 3000.0, te_ms: 20.0, ..d }),
-        ("flair", Input { seq: SEQ_IR, tr_ms: 9000.0, ti_ms: 2500.0, te_ms: 120.0, ..d }),
-        ("stir", Input { seq: SEQ_IR, tr_ms: 4000.0, ti_ms: 180.0, te_ms: 60.0, ..d }),
+        ("t1-se", Input { seq: SEQ_SE, tr_ms: 500.0, te_ms: 12.0, etl: 3.0, esp_ms: 12.0, ..d }),
+        ("t2-se", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, etl: 12.0, ..d }),
+        ("t2-conventional", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, ..d }),
+        ("tse-blur", Input { seq: SEQ_SE, tr_ms: 3000.0, te_ms: 10.0, etl: 24.0, ..d }),
+        ("pd-se", Input { seq: SEQ_SE, tr_ms: 3000.0, te_ms: 20.0, etl: 6.0, ..d }),
+        ("flair", Input { seq: SEQ_IR, tr_ms: 9000.0, ti_ms: 2500.0, te_ms: 120.0, etl: 16.0, ..d }),
+        ("stir", Input { seq: SEQ_IR, tr_ms: 4000.0, ti_ms: 180.0, te_ms: 60.0, etl: 12.0, ..d }),
         ("gre-t2star", Input { seq: SEQ_GRE, tr_ms: 600.0, te_ms: 25.0, flip_deg: 20.0, ..d }),
         ("tof", Input { seq: SEQ_GRE, tr_ms: 25.0, te_ms: 4.0, flip_deg: 25.0, ..d }),
         ("dwi-b1000", Input { seq: SEQ_DWI, tr_ms: 6000.0, te_ms: 90.0, bvalue: 1000.0, fat_sat: 1.0, ..d }),
         ("bssfp", Input { seq: SEQ_BSSFP, tr_ms: 4.0, te_ms: 2.0, flip_deg: 60.0, ..d }),
         ("phase-contrast", Input { seq: SEQ_PC, tr_ms: 30.0, te_ms: 6.0, flip_deg: 20.0, venc: 80.0, ..d }),
-        ("post-gd", Input { seq: SEQ_SE, tr_ms: 500.0, te_ms: 15.0, gd: 1.0, fat_sat: 1.0, ..d }),
+        ("post-gd", Input { seq: SEQ_SE, tr_ms: 500.0, te_ms: 12.0, etl: 3.0, esp_ms: 12.0, gd: 1.0, fat_sat: 1.0, ..d }),
         ("radial", Input { seq: SEQ_GRE, tr_ms: 500.0, te_ms: 20.0, flip_deg: 25.0, traj: 1, motion: 0.6, ..d }),
         ("spiral", Input { seq: SEQ_GRE, tr_ms: 500.0, te_ms: 20.0, flip_deg: 25.0, traj: 2, ..d }),
-        ("sense-r3", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 3.0, recon: 1, ..d }),
+        ("sense-r3", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 3.0, recon: 1, etl: 12.0, ..d }),
         ("dti", Input { seq: SEQ_DWI, tr_ms: 6000.0, te_ms: 90.0, bvalue: 1000.0, fat_sat: 1.0, dti_angle: 45.0, ..d }),
         ("epi", Input { seq: SEQ_DWI, tr_ms: 6000.0, te_ms: 90.0, bvalue: 1000.0, fat_sat: 1.0, epi: 1.0, ..d }),
         ("dixon", Input { seq: SEQ_GRE, tr_ms: 500.0, te_ms: 15.0, flip_deg: 20.0, dixon: 1.0, ..d }),
         ("t2-map", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, map_mode: 1, ..d }),
-        ("grappa-r3", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 3.0, recon: 2, ..d }),
-        ("cs-r4", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 4.0, recon: 3, ..d }),
+        ("grappa-r3", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 3.0, recon: 2, etl: 12.0, ..d }),
+        ("cs-r4", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 4.0, recon: 3, etl: 12.0, ..d }),
         ("tractography", Input { seq: SEQ_DWI, tr_ms: 6000.0, te_ms: 90.0, bvalue: 1000.0, fat_sat: 1.0, tracts: 1.0, ..d }),
         ("slab-3d", Input { seq: SEQ_GRE, tr_ms: 30.0, te_ms: 5.0, flip_deg: 15.0, slice_mode: 1, slices: 16.0, ..d }),
         ("mrf", Input { mrf: 1.0, ..d }),
         ("mrs-tumor", Input { mrs: 1.0, te_ms: 144.0, probe: 6, ..d }),
         ("crossing", Input { seq: SEQ_DWI, tr_ms: 6000.0, te_ms: 90.0, bvalue: 1000.0, fat_sat: 1.0, tracts: 1.0, crossing: 1.0, ..d }),
-        ("pnp-r4", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 4.0, recon: 4, ..d }),
+        ("pnp-r4", Input { seq: SEQ_SE, tr_ms: 4000.0, te_ms: 100.0, undersample: 4.0, recon: 4, etl: 12.0, ..d }),
         ("dce", Input { perf: 2, probe: 6, ..d }),
         ("fmri", Input { fmri: 1.0, epi: 1.0, ..d }),
         ("qsm", Input { seq: SEQ_GRE, tr_ms: 500.0, te_ms: 20.0, flip_deg: 20.0, qsm: 1.0, ..d }),
@@ -83,6 +85,8 @@ fn main() {
             let s2 = &out.stats2;
             println!("GRAPPA kernel err {:.2}% | CS iters {:.0} lambda {:.4} | tracts {:.0} mean {:.0}px | crosstalk {:.1}% | SNR factor {:.2} | slice FWHM {:.2} | packages {:.0}",
                 s2[0], s2[1], s2[2], s2[3], s2[4], s2[5], s2[6], s2[7], s2[9]);
+            println!("echo train {:.0} x {:.1} ms | effective TE {:.0} ms (echo {:.0}) | WM blur x{:.2}",
+                s2[11], s2[15], s2[12], s2[13], s2[14]);
             let s3 = &out.stats3;
             println!("MRF T1 {:.0}/{:.0} T2 {:.0}/{:.0} corr {:.3} | MRS Cho/NAA {:.2} Lac {:.2} | PnP iters {:.0} | CBF GM {:.0} WM {:.0} | Ktrans {:.3}/{:.3} | fMRI t {:.1} act {:.0}",
                 s3[0], s3[2], s3[1], s3[3], s3[4], s3[10], s3[9], s3[13], s3[15], s3[16], s3[18], s3[17], s3[21], s3[22]);
