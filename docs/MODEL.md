@@ -129,13 +129,23 @@ Fourier and GRAPPA calibration lines count. SAR is a relative proxy
 
 ## Validation anchors
 
-`mri validate` checks 90 anchors in total; the original core set: Larmor frequency, chemical shift in
-Hz/px/ms, saturation recovery, inversion nulls (long-TR and finite-TR
-FLAIR), 90-degree pulse, T2 decay, spin-echo refocusing vs FID T2*
-decay, Ernst angle and Ernst/90 signal ratio, FFT roundtrip, Parseval,
-k-space DC = image sum, point-source flatness, R=2 alias ghost ratio,
-Gibbs overshoot, DWI attenuation ratio, phase-contrast pi at v=VENC,
-bSSFP optimum signal, T1 field scaling. Rerun after any physics change.
+`mri validate` checks 94 anchors and prints what kind of evidence each is:
+
+- **analytic** (39): the simulator against a textbook formula or an exact
+  identity, e.g. Larmor frequency, inversion nulls, FFT and Parseval,
+  bSSFP optimum, direct saturation.
+- **independent** (21): against a second numerical method, or recovery of a
+  value put into the simulated data. `src/reference.rs` holds matrix-exponential
+  time propagation for CEST, an RK4 solution for hyperpolarized 13C and
+  a closed form for the CEM43 thermal dose.
+- **trend** (17): "A beats B" as an inequality with a stated margin.
+- **regression** (17): a stored earlier result or an input constant. It
+  catches unintended changes; it is not evidence that the physics is right.
+
+Every tolerance is at most 5% of its target, enforced by a test. The independent
+solvers share the model's equations and parameters, so they confirm
+the solution, not the choice of pool sizes, rates or tissue values.
+Rerun after any physics change. (Anchor counts quoted below are historical.)
 
 ## v0.2 additions
 
@@ -243,3 +253,10 @@ spoiled GRE, mask densities, noise propagation, conservation of signal):
   motion, strain is the mid-wall value (about -25% at EF 62%).
 - QSM iron and calcification sources exist in the brain phantom only.
 - White-matter fibre orientation is continuous and left-right symmetric.
+
+## v0.10.1 revision
+
+- CEST MTRasym is evaluated at exactly +-3.5 ppm; it used the nearest plotted
+  point (3.54 ppm). Tumor at 3 T: 5.31 -> 5.37%.
+- The 13C lactate/pyruvate area uses the trapezoid rule; the rectangle sum
+  read 3-6% low. Tumor: 1.29 -> 1.36.

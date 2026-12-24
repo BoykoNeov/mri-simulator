@@ -234,3 +234,12 @@
 - D48. `cdylib` is requested by build-wasm.sh, not Cargo.toml: having it
   there made `cargo test` and `cargo build` overwrite the same
   libmri.rlib, which broke linking at random.
+
+## v0.10.1 — Honest validation anchors
+
+- D49. Anchors carry a kind (analytic, independent, trend, regression) and
+  either a tight tolerance or a real inequality. Before, 35 of 90 allowed
+  25% error or more and some passed at zero. Tests now cap tolerances at 5%.
+- D50. `src/reference.rs` solves CEST, 13C and thermal dose by other methods.
+  This exposed two readout errors (CEST offset, 13C area), now fixed.
+- D51. The fMRI motion anchor changes motion only; it also raised noise before.

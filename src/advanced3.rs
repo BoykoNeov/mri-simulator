@@ -196,6 +196,29 @@ pub struct CestResult {
 }
 
 
+/// Pools as (fraction, shift ppm, T1 s, T2 s, k pool->water /s), water first.
+pub fn cest_pools(probe: usize, exchange_scale: f64) -> [(f64, f64, f64, f64, f64); 4] {
+    let f_amide = match probe {
+        6 => 0.0030, // tumor: elevated mobile protein/peptide
+        3 => 0.0015,
+        2 => 0.0012,
+        9 => 0.0008,
+        _ => 0.0006,
+    };
+    let f_mt = match probe {
+        2 => 0.15, // WM semisolid fraction
+        3 => 0.08,
+        6 => 0.05,
+        _ => 0.04,
+    };
+    [
+        (1.0, 0.0, 1.2, 0.080, 0.0),
+        (f_amide, 3.5, 1.0, 0.050, 40.0 * exchange_scale),
+        (f_mt, 0.0, 1.0, 1.0e-5, 30.0 * exchange_scale),
+        (0.001, -3.5, 1.0, 0.020, 15.0 * exchange_scale),
+    ]
+}
+
 /// Bloch-McConnell Z-spectrum: steady state of the coupled Bloch
 /// equations for water + amide (+3.5 ppm) + semisolid MT (broad,
 /// T2 ~10 us) + NOE (-3.5 ppm) pools under CW saturation
@@ -203,34 +226,13 @@ pub struct CestResult {
 /// Exchange obeys detailed balance (k_water->pool = k_pool->water
 /// * f_pool). MTRasym emerges from pool fractions and exchange
 /// rates, and grows with B0 as direct saturation recedes.
-/// `exchange_scale` = 0 disables exchange (validation: amide dip
-/// must vanish, leaving direct + MT saturation only via... MT also
-/// exchanges, so only direct water saturation remains).
-fn cest_bm_z(inp: &Input, exchange_scale: f64) -> Vec<f64> {
-    // (fraction, shift ppm, T1 s, T2 s, k pool->water /s)
-    let f_amide = match inp.probe {
-        6 => 0.0030, // tumor: elevated mobile protein/peptide
-        3 => 0.0015,
-        2 => 0.0012,
-        9 => 0.0008,
-        _ => 0.0006,
-    };
-    let f_mt = match inp.probe {
-        2 => 0.15, // WM semisolid fraction
-        3 => 0.08,
-        6 => 0.05,
-        _ => 0.04,
-    };
-    let pools: [(f64, f64, f64, f64, f64); 4] = [
-        (1.0, 0.0, 1.2, 0.080, 0.0),
-        (f_amide, 3.5, 1.0, 0.050, 40.0 * exchange_scale),
-        (f_mt, 0.0, 1.0, 1.0e-5, 30.0 * exchange_scale),
-        (0.001, -3.5, 1.0, 0.020, 15.0 * exchange_scale),
-    ];
+/// `exchange_scale` = 0 disables exchange (validation: only direct
+/// water saturation remains, which has a closed form).
+pub fn cest_bm_z(inp: &Input, exchange_scale: f64, offsets_ppm: &[f64]) -> Vec<f64> {
+    let pools = cest_pools(inp.probe, exchange_scale);
     let w1 = 2.0 * std::f64::consts::PI * 42.58 * 1.5; // rad/s, B1=1.5 uT
-    let mut out = Vec::with_capacity(128);
-    for i in 0..128 {
-        let off = -6.0 + 12.0 * i as f64 / 127.0;
+    let mut out = Vec::with_capacity(offsets_ppm.len());
+    for &off in offsets_ppm {
         let n = 12usize;
         let mut a = vec![vec![0.0f64; n + 1]; n]; // augmented
         for (pi, &(f, shift, t1, t2, kba)) in pools.iter().enumerate() {
@@ -279,20 +281,15 @@ fn cest_bm_z(inp: &Input, exchange_scale: f64) -> Vec<f64> {
     out
 }
 
-/// Validation helpers: MTRasym (%) with exchange disabled, and RMS
-/// difference between simple and Bloch-McConnell Z-spectra (tumor).
-pub fn cest_bm_mtrasym_no_exchange(inp: &Input) -> f64 {
-    let z = cest_bm_z(inp, 0.0);
-    let at = |ppm: f64| {
-        let idx = ((ppm + 6.0) / 12.0 * 127.0).round() as usize;
-        z[idx.min(127)]
-    };
-    100.0 * (at(-3.5) - at(3.5))
+/// The 128 plotted Z-spectrum offsets, -6 to +6 ppm.
+pub fn cest_offsets() -> Vec<f64> {
+    (0..128).map(|i| -6.0 + 12.0 * i as f64 / 127.0).collect()
 }
 
+/// RMS difference between the simple and Bloch-McConnell Z-spectra.
 pub fn cest_simple_vs_bm_rms(inp: &Input) -> f64 {
     let simple = cest_simple(inp);
-    let bm = cest_bm_z(inp, 1.0);
+    let bm = cest_bm_z(inp, 1.0, &cest_offsets());
     let sq: f64 = (0..128).map(|i| {
         let d = simple.zspec[2 * i + 1] - bm[i];
         d * d
@@ -347,21 +344,19 @@ pub fn cest(inp: &Input) -> CestResult {
     if inp.cest_model < 0.5 {
         return cest_simple(inp);
     }
-    let z = cest_bm_z(inp, 1.0);
-    let at = |ppm: f64| {
-        let idx = ((ppm + 6.0) / 12.0 * 127.0).round() as usize;
-        z[idx.min(127)]
-    };
+    let offsets = cest_offsets();
+    let z = cest_bm_z(inp, 1.0, &offsets);
+    // solved at exactly +-3.5 ppm: the plotted grid has no point there
+    let label = cest_bm_z(inp, 1.0, &[-3.5, 3.5]);
     let mut zspec = Vec::with_capacity(256);
     let mut z_min = 1.0f64;
     for i in 0..128 {
-        let off = -6.0 + 12.0 * i as f64 / 127.0;
         z_min = z_min.min(z[i]);
-        zspec.push(off);
+        zspec.push(offsets[i]);
         zspec.push(z[i]);
     }
     CestResult {
-        mtr_asym_pct: 100.0 * (at(-3.5) - at(3.5)),
+        mtr_asym_pct: 100.0 * (label[0] - label[1]),
         mt_ratio: match inp.probe { 2 => 0.15, 3 => 0.08, 6 => 0.05, _ => 0.04 },
         z_min,
         zspec,
@@ -415,8 +410,10 @@ pub fn c13(inp: &Input) -> C13Result {
         } else {
             kpl * t * (-rp * t).exp()
         };
-        auc_p += pyr;
-        auc_l += lac;
+        // trapezoid rule: half weight at both ends
+        let w = if i == 0 || i == 59 { 0.5 } else { 1.0 };
+        auc_p += w * pyr;
+        auc_l += w * lac;
         curve.push(t);
         curve.push(pyr);
         curve.push(lac);
