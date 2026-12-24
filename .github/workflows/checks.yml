@@ -1,0 +1,39 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and validation anchors
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo test --release --locked
+      - run: cargo run --release --locked --bin mri -- validate
+
+  page:
+    name: index.html matches the source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: bash build-wasm.sh
+      - name: Compare with the committed page
+        run: |
+          if ! git diff --quiet -- index.html; then
+            echo "::error file=index.html::index.html is stale. Run build-wasm.sh and commit the result."
+            exit 1
+          fi
